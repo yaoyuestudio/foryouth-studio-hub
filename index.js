@@ -94,7 +94,7 @@ function cellText(value) {
  * `2026-12-09T16:00:00Z`（同一北京时间日历日）、13 位毫秒数；空值 → ''。
  * 写前冲突比较与写后读回比较都用它（issue #1-05），避免同一天两种格式被判不一致。
  */
-export function dateOnlyDay(value) {
+export function cstDayKey(value) {
   const s = cellText(value).trim()
   if (!s) return ''
   const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](.*))?$/.exec(s)
@@ -115,6 +115,33 @@ export function dateOnlyDay(value) {
     if (Number.isFinite(t)) return CST_DAY_FMT.format(new Date(t))
   }
   return s
+}
+
+/** 写回值归一（与真实中台同名）：数组 / 对象 / 文本统一成字符串。 */
+export function normFeishuValue(value) {
+  if (value == null) return ''
+  if (Array.isArray(value)) {
+    return value.map((v) => {
+      if (v && typeof v === 'object') return String(v.text ?? v.name ?? v.id ?? '')
+      return String(v ?? '')
+    }).filter(Boolean).join(' / ')
+  }
+  if (typeof value === 'object') return String(value.text ?? value.name ?? value.value ?? '')
+  return String(value)
+}
+
+/** 写回比较用的字段归一：日期型字段按北京时间日历日；其它 datetime 折成毫秒。 */
+export function normWriteField(fieldType, field, value) {
+  const n = normFeishuValue(value)
+  if (DATE_ONLY_FIELDS.has(field)) return cstDayKey(n)
+  if (fieldType === 'datetime') {
+    const str = String(n == null ? '' : n).trim()
+    if (!str) return ''
+    if (/^\d{13}$/.test(str)) return str
+    const t = Date.parse(str)
+    return Number.isFinite(t) ? String(t) : str
+  }
+  return n
 }
 
 /** 待办表：AI 副驾四态回写（2026-12-13）。只放开下面这 7 个字段。 */
@@ -807,17 +834,7 @@ export function apply(ctx) {
     },
   }
 
-  const norm = (value) => {
-    if (value == null) return ''
-    if (Array.isArray(value)) {
-      return value.map((v) => {
-        if (v && typeof v === 'object') return String(v.text ?? v.name ?? v.id ?? '')
-        return String(v ?? '')
-      }).filter(Boolean).join(' / ')
-    }
-    if (typeof value === 'object') return String(value.text ?? value.name ?? value.value ?? '')
-    return String(value)
-  }
+  const norm = normFeishuValue
 
   function runFeishu(args, timeout = 30_000) {
     return new Promise((resolve) => {
@@ -886,7 +903,7 @@ export function apply(ctx) {
       // 主动清空（null / 空串）是合法写回，不再当非法日期拒绝（issue #1-06）
       if (DATE_ONLY_FIELDS.has(k) && !isClear) {
         // ISO / 毫秒数也先折算成北京时间日历日，再校验日期本身是否合法
-        const check = validDueDate(dateOnlyDay(v))
+        const check = validDueDate(cstDayKey(v))
         if (!check.ok) {
           auditLine({ ts: new Date().toISOString(), table: tableKey, recordId, fields: { [k]: v }, result: 'rejected-bad-date', reason: check.message })
           return { ok: false, error: { code: 'photo-studio-hub/bad-date', message: check.message } }
@@ -908,18 +925,7 @@ export function apply(ctx) {
     /* 读回比较：datetime 一律折成毫秒再比——写进去的是 13 位毫秒，读回来是 ISO（+08:00），
        直接字符串比会「写成功却报 mismatch」。只表示「某一天」的字段先按北京时间折算日历日
        （YYYY-MM-DD 与 2026-12-10T00:00:00+08:00 视为同一天），再比较（issue #1-05）。 */
-    const normField = (k, v) => {
-      if (DATE_ONLY_FIELDS.has(k)) return dateOnlyDay(v)
-      const n = norm(v)
-      if (spec.fields[k] === 'datetime') {
-        const str = String(n == null ? '' : n).trim()
-        if (!str) return ''
-        if (/^\d{13}$/.test(str)) return str
-        const t = Date.parse(str)
-        return Number.isFinite(t) ? String(t) : str
-      }
-      return n
-    }
+    const normField = (k, v) => normWriteField(spec.fields[k], k, v)
     for (const k of keys) {
       if (Object.prototype.hasOwnProperty.call(expect, k) && normField(k, before.values[k]) !== normField(k, expect[k])) {
         return {
@@ -939,7 +945,7 @@ export function apply(ctx) {
       }
       body[k] = type === 'select'
         ? [String(v)]
-        : (DATE_ONLY_FIELDS.has(k) ? dateOnlyDay(v) + ' 00:00' : v)
+        : (DATE_ONLY_FIELDS.has(k) ? cstDayKey(v) + ' 00:00' : v)
     }
     if (payload?.dryRun) {
       return { ok: true, value: { dryRun: true, before: before.values, body, ms: Date.now() - started } }

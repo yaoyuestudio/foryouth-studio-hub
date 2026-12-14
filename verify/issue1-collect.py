@@ -72,8 +72,8 @@ def main():
     check("01-b", "账龄 31-60 天金额 = 7000",
           ag.get("31-60天", {}).get("amount") == 7000,
           ag.get("31-60天"))
-    check("01-c", "催收 queue amount=7000，成交价/定金单独保留",
-          len(col) == 1 and col[0]["amount"] == 7000 and col[0]["price"] == 10000 and col[0]["deposit"] == 3000,
+    check("01-c", "催收 queue amount=7000，成交价/已收定金单独保留",
+          len(col) == 1 and col[0]["amount"] == 7000 and col[0]["price"] == 10000 and col[0]["receivedDeposit"] == 3000,
           col[0] if col else "empty")
     check("01-d", "首屏结论应收 ¥7,000（不是 10,000）",
           "应收 ¥7,000" in s["headline"] and "10,000" not in s["headline"], s["headline"])
@@ -89,10 +89,11 @@ def main():
     check("02-b", "未来 60 天已排 0 场（明天的退单不再占档）",
           c["booked60"] == 0 and c["upcomingCount"] == 0,
           "booked60=%s upcoming=%s" % (c["booked60"], c["upcomingCount"]))
-    check("02-c", "营收 0 元（过去的退单不进营收）", c["totalRevenue"] == 0 and c["totalCount"] == 0,
+    check("02-c", "营收 0 元 / 退单 2 单单列（总单数保留 2）",
+          c["totalRevenue"] == 0 and c["voidCount"] == 2 and c["totalCount"] == 2,
           "total=%s/%s" % (c["totalRevenue"], c["totalCount"]))
-    check("02-d", "退单历史仍保留 2 行并打 cancelled 标记",
-          len(s["orders"]) == 2 and all(x.get("cancelled") for x in s["orders"]),
+    check("02-d", "退单历史仍保留 2 行并打 void 标记",
+          len(s["orders"]) == 2 and all(x.get("void") for x in s["orders"]),
           len(s["orders"]))
     check("02-e", "不催款 / 无逾期提醒",
           s["actions"]["collectTotal"] == 0 and not any("逾期" in w and "未结清" in w for w in s["warnings"]),
@@ -105,8 +106,9 @@ def main():
     check("03-a", "应收 0", s["core"]["unsettledAmount"] == 0, s["core"]["unsettledAmount"])
     check("03-b", "无「未来档期但没收定金」提醒",
           not any(g.get("kind") == "deposit" for g in gaps), gaps)
-    check("03-c", "未来档期 balance=0 · needsDeposit=false",
-          bool(up) and up[0].get("balance") == 0 and up[0].get("needsDeposit") is False and up[0].get("settled") is True,
+    check("03-c", "未来档期 outstanding=0 · receivedDeposit=0（无 needsDeposit）",
+          bool(up) and up[0].get("outstanding") == 0 and up[0].get("receivedDeposit") == 0
+          and "needsDeposit" not in up[0],
           up[0] if up else "empty")
     check("03-d", "未来待收金额 0", s["core"]["upcomingAmount"] == 0, s["core"]["upcomingAmount"])
 
@@ -116,7 +118,7 @@ def main():
                   deposit=1000 if i < 10 else 0) for i in range(12)]
     s = snap(rows)
     up = s["actions"]["upcoming"]
-    miss = [x for x in up if x.get("needsDeposit")]
+    miss = [x for x in up if (x.get("receivedDeposit") or 0) == 0 and (x.get("outstanding") or 0) > 0]
     check("07-a", "actions.upcoming 返回 12 场（不再截断到 10）", len(up) == 12, len(up))
     check("07-b", "其中未收定金 2 场", len(miss) == 2, len(miss))
     check("07-c", "core.upcomingCount 与列表一致 = 12", s["core"]["upcomingCount"] == 12, s["core"]["upcomingCount"])
@@ -192,6 +194,46 @@ def main():
     check("13-c", "首屏写「超额 12 场」，不出现负缺口",
           "超额 12 场" in s["headline"] and "-12" not in s["headline"], s["headline"])
     check("13-d", "不触发缺口预警", not any("缺口" in w for w in s["warnings"]), s["warnings"])
+
+    print("— 14 快照字段名与真实中台 2.21.38 对齐")
+    s = snap([
+        order("rec14a", d(-40), 10000, "已付定金", deposit=3000),
+        order("rec14b", d(1), 5000, "未付定金", deposit=3000),
+        order("rec14c", d(2), 6800, "未付定金", order_status="退单"),
+        order("rec14d", d(4), 4000, "已付定金", deposit=1000),
+    ])
+    by_rid = {x["recordId"]: x for x in s["orders"]}
+    oa, ob, oc = by_rid["rec14a"], by_rid["rec14b"], by_rid["rec14c"]
+    check("14-a", "orders[] 用 void / outstanding / receivedDeposit，不再有 cancelled / balance / needsDeposit",
+          all(k in oa for k in ("void", "outstanding", "receivedDeposit"))
+          and not any(k in oa for k in ("cancelled", "balance", "needsDeposit")),
+          sorted(oa.keys()))
+    check("14-b", "已付定金：receivedDeposit=3000 · outstanding=7000",
+          oa["receivedDeposit"] == 3000 and oa["outstanding"] == 7000,
+          (oa["receivedDeposit"], oa["outstanding"]))
+    check("14-c", "付款状态含「未付定金」→ 定金按 0 认，outstanding=成交价",
+          ob["receivedDeposit"] == 0 and ob["outstanding"] == 5000,
+          (ob["receivedDeposit"], ob["outstanding"]))
+    check("14-d", "退单：void=true · receivedDeposit=0 · outstanding=0",
+          oc["void"] is True and oc["receivedDeposit"] == 0 and oc["outstanding"] == 0, oc)
+    check("14-e", "core.voidCount 取代 cancelledCount；totalCount 保留全部行（含退单）",
+          s["core"].get("voidCount") == 1 and s["core"].get("totalCount") == 4
+          and "cancelledCount" not in s["core"],
+          (s["core"].get("voidCount"), s["core"].get("totalCount")))
+    col = s["actions"]["collectAll"]
+    check("14-f", "actions.collectAll[] 带 receivedDeposit，无 balance/deposit",
+          bool(col) and all("receivedDeposit" in x and "amount" in x and "price" in x for x in col)
+          and all("balance" not in x and "deposit" not in x for x in col),
+          sorted(col[0].keys()) if col else "empty")
+    up = s["actions"]["upcoming"]
+    check("14-g", "actions.upcoming[] 带 receivedDeposit/outstanding，无 balance/needsDeposit/settled/free",
+          bool(up) and all(k in up[0] for k in ("receivedDeposit", "outstanding"))
+          and not any(k in up[0] for k in ("balance", "needsDeposit", "settled", "free")),
+          sorted(up[0].keys()) if up else "empty")
+    gaps = {g["kind"]: g for g in s["actions"]["gaps"]}
+    check("14-h", "no_deposit 用 receivedDeposit===0 && price>0：只命中 rec14b（未付定金），已付定金/退单不入库",
+          gaps.get("deposit", {}).get("count") == 1 and gaps.get("deposit", {}).get("amount") == 5000,
+          gaps.get("deposit"))
 
     failed = [r for r in RESULTS if not r[2]]
     print("\n" + ("✗" if failed else "✓") + " issue1-collect：%d/%d 通过" % (len(RESULTS) - len(failed), len(RESULTS)))

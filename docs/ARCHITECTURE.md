@@ -81,11 +81,12 @@ flowchart TB
 6. 独立网页模式：`snapshot` 直接读 `--snap`（默认 `$PSH_CACHE_DIR/snapshot.json`）；`refresh` 真跑 `collect.py --out <snap>`，子进程失败 / 超时 / 快照不可读都返回错误原因，不假装成功。
 7. 刷新失败时（两种模式）：保留旧快照并置 `stale=true`，页面提示「刷新失败 + 旧快照完整日期时间」，不显示「快照已刷新」。
 
-### 算数口径（v1.2.1 起，`collect.py` 一处定义）
+### 算数口径（v1.2.1 起，`collect.py` 一处定义；v1.2.2 起字段名与真实中台统一）
 
-- 应收 / 账龄 / 催款金额 = 成交价 − 已收定金（未收部分）；`orders[].balance` 为唯一口径，界面只展示 / 派生。
-- 退单（`订单状态=退单`）保留在订单历史里，但不计营收、不占档期、不进应收 / 催款 / 渠道统计。
-- 已付全款 / 免单不计未来回款；只有 `needsDeposit=true`（未结清、未免单、有余额、定金为 0 且付款状态未表明已付定金）才提醒收定金。
+- 应收 / 账龄 / 催款金额 = 成交价 − 已收定金（未收部分）；`orders[].outstanding` 为唯一口径，`orders[].receivedDeposit` 为已收定金（退单 / 免单 / 已结清为 0），界面只展示 / 派生。
+- 退单（`订单状态=退单`，`orders[].void=true`）保留在订单历史里，但不计营收、不占档期、不进应收 / 催款 / 渠道统计；退单数单列 `core.voidCount`，`core.totalCount` 保留全部表行数。
+- 已付全款 / 免单不计未来回款；只有未来 14 天内、`!void && !settled && !free && receivedDeposit===0 && price>0` 才提醒收定金。
+- 快照字段名与真实中台一致：`orders[].void / receivedDeposit / outstanding`、`core.voidCount`、`actions.collectAll[].receivedDeposit`、`actions.upcoming[].receivedDeposit / outstanding`；`console.js` 用 `orderOutstanding()` / `depositPaid()` / `gapLabel()` / `inqYearPair()`。
 - 账龄分桶：未到期 / 0-30 / 31-60 / 61-89 / 90 天以上（含第 90 天）/ 无档期日；90+ 筛选与汇总同口径。
 - 未来 60 天缺口下限 0；超过目标时另算 `over60`，首屏与驾驶舱显示「超额 N 场」，不触发缺口预警。
 - `leadTimeMedian` 偶数样本取中间两项均值；`actions.upcoming` 返回全量未来档期，展示端自行截断。

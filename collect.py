@@ -155,10 +155,10 @@ def mask_phones(snap, store_path):
 
 SETTLED_STATUS = {"已付余款", "已付全款"}
 FREE_STATUS = {"友情赞助"}
-# 付款状态已表明「定金已收」：即使「定金」数字栏没填，也不再提醒收定金（issue #1-03 / #1-07）。
-DEPOSIT_PAID_STATUS = {"已付定金", "己付定金", "已付全款", "已付余款"}
-# 退单：保留历史行，但不计营收、不占档期、不进应收/催款（issue #1-02）。
-CANCELLED_ORDER_STATUS = {"退单", "已退单", "退订", "取消", "已取消"}
+# 退单：保留历史行，但不占档期、不计营收、不进应收/催款（issue #1-02）
+VOID_ORDER_STATUS = {"退单"}
+# 付款状态写明「未付定金」→ 定金未收；其余未结清单按「定金」字段视为已收（封顶成交价）
+UNPAID_DEPOSIT_STATUS = "未付定金"
 
 # 主理人口径：婚庆/活动为主，二销（加片/打印）不适用，所以不计算、不展示
 UPCOMING_DAYS = 14
@@ -320,9 +320,25 @@ def day(v):
     return s[:10] if len(s) >= 10 else None
 
 
-def order_cancelled(raw):
-    """订单状态=退单（含常见取消写法）→ True。历史行保留，但不参与经营统计。"""
-    return str(cell(raw.get("订单状态")) or "").strip() in CANCELLED_ORDER_STATUS
+def order_void(raw):
+    """订单状态=退单 → True。历史行保留，但不参与经营统计。"""
+    return str(cell(raw.get("订单状态")) or "").strip() in VOID_ORDER_STATUS
+
+
+def received_deposit(o):
+    """已收定金：退单/免单/已结清不参与；状态含「未付定金」→ 0；其余按「定金」字段。"""
+    if o.get("void") or o.get("free") or o.get("settled"):
+        return 0.0
+    if UNPAID_DEPOSIT_STATUS in str(o.get("pay") or ""):
+        return 0.0
+    return max(0.0, min(float(o.get("price") or 0), float(o.get("deposit") or 0)))
+
+
+def outstanding_amount(o):
+    """应收 = 成交价 − 已收定金（唯一口径；issue #1-01）。退单/免单/已结清 → 0。"""
+    if o.get("void") or o.get("free") or o.get("settled"):
+        return 0.0
+    return max(0.0, float(o.get("price") or 0) - received_deposit(o))
 
 
 def money(x):
@@ -504,12 +520,6 @@ def build(orders_raw, leads_raw, retouch_raw, warn,
         deposit = num(r.get("定金"))
         settled = status in SETTLED_STATUS if status else False
         free = status in FREE_STATUS
-        cancelled = str(order_status or "").strip() in CANCELLED_ORDER_STATUS
-        # 应收只算未收部分：成交价 − 已收定金；已结清 / 免单 / 退单的余额一律为 0。
-        balance = 0.0 if (settled or free or cancelled) else max(0.0, price - deposit)
-        needs_deposit = (not settled and not free and not cancelled
-                         and balance > 0 and deposit <= 0
-                         and str(status or "").strip() not in DEPOSIT_PAID_STATUS)
         orders.append({
             "id": short_id(r.get("record_id")),
             "recordId": r.get("record_id"),
@@ -521,11 +531,9 @@ def build(orders_raw, leads_raw, retouch_raw, warn,
             "pay": status,
             "settled": settled,
             "free": free,
-            "cancelled": cancelled,
-            "balance": balance,
-            "needsDeposit": needs_deposit,
             "category": cell(r.get("类别")),
             "orderStatus": order_status,
+            "void": order_status in VOID_ORDER_STATUS,
             "photographer": cell(r.get("📸主拍")),
             "rig": cell(r.get("品牌.机位")),
             "deposit": deposit,
@@ -541,8 +549,13 @@ def build(orders_raw, leads_raw, retouch_raw, warn,
             "client": cell(r.get("👰🤵新人信息")) or "",
         })
 
+    # 已收定金 / 未收金额：所有金额口径（营收、应收、账龄、催款、回款预测）都从这里取
+    for o in orders:
+        o["receivedDeposit"] = money(received_deposit(o))
+        o["outstanding"] = money(outstanding_amount(o))
+
     # 退单保留在 orders 历史里，但经营统计（营收 / 档期 / 应收 / 渠道）只看有效单。
-    active_orders = [o for o in orders if not o["cancelled"]]
+    active_orders = [o for o in orders if not o["void"]]
 
     total_price = sum(o["price"] for o in active_orders)
     total_net = sum(o["net"] for o in active_orders)
@@ -556,10 +569,10 @@ def build(orders_raw, leads_raw, retouch_raw, warn,
     y_net = sum(o["net"] for o in y_orders)
     m_rev = sum(o["price"] for o in m_orders)
 
-    # 应收：未结清且非免单；金额 = 成交价 − 已收定金（余额为 0 的不算欠款）。
+    # 应收：未结清、非免单、非退单，且未收部分 > 0（成交价 − 已收定金）
     unsettled = [o for o in active_orders
-                 if not o["settled"] and not o["free"] and o["balance"] > 0]
-    unsettled_amount = sum(o["balance"] for o in unsettled)
+                 if not o["settled"] and not o["free"] and o["outstanding"] > 0]
+    unsettled_amount = sum(o["outstanding"] for o in unsettled)
 
     def aged(o):
         if not o["day"]:
@@ -585,7 +598,7 @@ def build(orders_raw, leads_raw, retouch_raw, warn,
             # 第 90 天起统一归「90天以上」，与现金页「90+」筛选（aged >= 90）一致（issue #1-09）。
             k = "90天以上"
         buckets[k][0] += 1
-        buckets[k][1] += o["balance"]
+        buckets[k][1] += o["outstanding"]
 
     # ---- 行动 1：该催的款（已过档期 30 天以上且未结清），按金额倒序
     collect = []
@@ -595,10 +608,8 @@ def build(orders_raw, leads_raw, retouch_raw, warn,
             continue
         collect.append({
             "id": o["id"], "recordId": o["recordId"], "day": o["day"], "aged": d,
-            # amount = 未收余额（成交价 − 已收定金）；price/deposit 单独保留供展示核对
-            "amount": money(o["balance"]), "balance": money(o["balance"]),
-            "price": money(o["price"]), "deposit": money(o["deposit"]),
-            "category": o["category"],
+            "amount": money(o["outstanding"]), "price": money(o["price"]),
+            "receivedDeposit": o["receivedDeposit"], "category": o["category"],
             "pay": o["pay"] or "未填", "photo": o["photographer"] or "—",
             "payNote": o["payNote"], "client": o["client"],
         })
@@ -622,27 +633,28 @@ def build(orders_raw, leads_raw, retouch_raw, warn,
             "amount": money(o["price"]), "category": o["category"],
             "photo": o["photographer"] or "—", "pay": o["pay"] or "未填",
             "deposit": money(o["deposit"]),
-            "balance": money(o["balance"]),
-            "settled": o["settled"], "free": o["free"],
-            "needsDeposit": o["needsDeposit"],
+            "receivedDeposit": o["receivedDeposit"], "outstanding": money(o["outstanding"]),
         })
     upcoming.sort(key=lambda x: x["inDays"])
 
     # ---- 行动 4：漏网检查（三件套一链 / 相对时间轴的断点）
     gaps = []
-    # 只提醒「还没收定金且确实还有未收余额」的有效单：已付全款 / 免单不再提醒（issue #1-03）。
-    no_deposit = [o for o in upcoming if o["needsDeposit"]]
+    # 已付全款/已结清、免单、退单不提醒收定金（issue #1-03）
+    no_deposit = [o for o in orders
+                  if not o["void"] and not o["settled"] and not o["free"]
+                  and o["day"] and today_s <= o["day"] <= (today + timedelta(days=UPCOMING_DAYS)).isoformat()
+                  and o["receivedDeposit"] == 0 and o["price"] > 0]
     if no_deposit:
         gaps.append({"kind": "deposit", "label": "未来档期但没收定金",
-                     "count": len(no_deposit), "amount": money(sum(o["amount"] for o in no_deposit))})
+                     "count": len(no_deposit), "amount": money(sum(o["outstanding"] for o in no_deposit))})
     shot_unpaid = [o for o in unsettled if o["day"] and o["day"] < today_s]
     if shot_unpaid:
         gaps.append({"kind": "unpaid", "label": "已拍完但没结清",
-                     "count": len(shot_unpaid), "amount": money(sum(o["balance"] for o in shot_unpaid))})
+                     "count": len(shot_unpaid), "amount": money(sum(o["outstanding"] for o in shot_unpaid))})
     no_date = [o for o in unsettled if not o["day"]]
     if no_date:
         gaps.append({"kind": "nodate", "label": "未结清但没档期日",
-                     "count": len(no_date), "amount": money(sum(o["balance"] for o in no_date))})
+                     "count": len(no_date), "amount": money(sum(o["outstanding"] for o in no_date))})
 
     # ---- 趋势：近 12 个月（连续，空月补 0）
     by_month = {}
@@ -850,12 +862,12 @@ def build(orders_raw, leads_raw, retouch_raw, warn,
             "overdue90Amount": money(buckets["90天以上"][1]),
             "overdue90Count": buckets["90天以上"][0],
             "upcomingCount": len(upcoming),
-            "upcomingAmount": money(sum(u["balance"] for u in upcoming)),
+            "upcomingAmount": money(sum(u["outstanding"] for u in upcoming)),
             "avgTicket": money(total_price / sum(1 for o in active_orders if o["price"] > 0))
             if any(o["price"] > 0 for o in active_orders) else 0,
             "totalRevenue": money(total_price),
-            "totalCount": len(active_orders),
-            "cancelledCount": len(orders) - len(active_orders),
+            "totalCount": len(orders),
+            "voidCount": len(orders) - len(active_orders),
             "totalNet": money(total_net),
             "booked60": booked60,
             "target60": TARGET_60D,
@@ -1149,7 +1161,7 @@ def build_b2b(orders_raw, partners_raw, inquiry_all, today=None, contact_map=Non
 
     stats = {}
     for r in orders_raw or []:
-        if order_cancelled(r):
+        if order_void(r):
             continue
         link = r.get("❤️合作商GB") or []
         pid = link[0].get("id") if link and isinstance(link[0], dict) else None

@@ -171,7 +171,7 @@ async function main() {
         && !String(mods03.connect.rows[0] && mods03.connect.rows[0][2]).includes('先收定金'),
       `booking=${mods03.booking.kpis[2][0]} connect=${mods03.connect.kpis[2][0]} row=${mods03.connect.rows[0] && mods03.connect.rows[0][2]}`)
     const today03 = await (async () => { await open('s03', 'today'); return bodyText('#app') })()
-    ok('03-d', '今日「定档」待办显示已结清而不是未收', today03.includes('定金已结清'), '')
+    ok('03-d', '今日「定档」待办显示已收而不是未收', today03.includes('定金已收') && !today03.includes('定金未收'), '')
 
     console.log('— 07 沟通 / 拍摄统计全量 12 场')
     await open('s07', 'today')

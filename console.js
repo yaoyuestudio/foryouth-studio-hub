@@ -139,8 +139,8 @@
   function addDay(day, n) { const d = new Date(day + 'T00:00:00'); d.setDate(d.getDate() + n); return localDay(d); }
   function railCount(id) {
     if (id === 'ops') { const r = (INQ().reminder && INQ().reminder.stats) || {}; const n = (r.b || 0) + (r.c || 0); return n ? String(n) : ''; }
-    if (id === 'booking') { const n = O().filter((x) => orderNeedsDeposit(x) && x.day && x.day < TODAY()).length; return n ? String(n) : ''; }
-    if (id === 'shoot') { const lim = addDay(TODAY(), 14); const n = O().filter((x) => notCancelled(x) && x.day && x.day >= TODAY() && x.day <= lim).length; return n ? String(n) : ''; }
+    if (id === 'booking') { const n = O().filter((x) => !x.void && !depositPaid(x) && x.day && x.day < TODAY()).length; return n ? String(n) : ''; }
+    if (id === 'shoot') { const lim = addDay(TODAY(), 14); const n = O().filter((x) => !x.void && x.day && x.day >= TODAY() && x.day <= lim).length; return n ? String(n) : ''; }
     if (id === 'post') return RET().length ? String(RET().length) : '';
     if (id === 'fund') return COLLECT().length ? String(COLLECT().length) : '';
     if (id === 'create') { const n = RET().filter((x) => /完成/.test(String(x.progress || ''))).length; return n ? String(n) : ''; }
@@ -307,8 +307,8 @@
     const t = TODAY();
     const map = {};
     O().forEach((x) => {
-      if (x.cancelled || !x.day || x.day >= t || x.free) return;
-      const bal = orderBalance(x);
+      if (x.void || !x.day || x.day >= t || x.free) return;
+      const bal = orderOutstanding(x);
       if (!(bal > 0)) return;
       const k = String(x.ref || '').trim();
       if (!k) return;
@@ -326,26 +326,36 @@
   const INQ = () => (SNAP && SNAP.inquiry) || {};
   const TODAY = () => (SNAP && SNAP.today) || new Date().toISOString().slice(0, 10);
   const byId = (arr, id) => arr.find((x) => String(x.id) === String(id) || String(x.recordId) === String(id));
-  /* 应收只算未收部分：优先用快照的 balance 字段（collect.py 唯一口径）；
-     旧快照没有 balance 时按同一规则兜底。已结清 / 免单 / 退单余额为 0（issue #1-01/02/03）。 */
-  const orderBalance = (o) => {
-    if (!o) return 0;
-    if (o.balance != null) return Math.max(0, Number(o.balance) || 0);
-    if (o.cancelled || o.settled || o.free) return 0;
+  /* 应收口径唯一真源在 collect.py：orders[].outstanding = 成交价 − 已收定金（退单/免单/已结清=0）。
+     这里只做旧快照兼容兜底，不另立一套业务规则（issue #1-01/02/03）。 */
+  const orderOutstanding = (o) => {
+    if (!o || o.void || o.free || o.settled) return 0;
+    if (o.outstanding != null) return Math.max(0, Number(o.outstanding) || 0);
+    if (String(o.pay || '').indexOf('未付定金') >= 0) return Math.max(0, Number(o.price) || 0);
     return Math.max(0, (Number(o.price) || 0) - (Number(o.deposit) || 0));
   };
-  /* 是否还在等定金：快照 needsDeposit 优先；旧快照按「未结清/未免单/有余额/定金 0」兜底。 */
-  const orderNeedsDeposit = (o) => {
-    if (!o || o.cancelled) return false;
-    if (o.needsDeposit != null) return !!o.needsDeposit;
-    if (o.settled || o.free) return false;
-    return orderBalance(o) > 0 && (Number(o.deposit) || 0) <= 0;
+  const depositPaid = (o) => {
+    if (!o) return false;
+    if (o.void) return false;
+    if (o.free) return true;
+    if (o.settled) return true;
+    /* 已付全款：未收部分 0（upcoming 行不一定带 settled，但带 outstanding） */
+    if (o.outstanding != null) return Number(o.outstanding) <= 0 || Number(o.receivedDeposit) > 0;
+    if (o.receivedDeposit != null) return Number(o.receivedDeposit) > 0;
+    return (Number(o.deposit) || 0) > 0;
   };
-  const notCancelled = (o) => !(o && o.cancelled);
-  /* 本年 / 上年从快照日期推导，跨年不再写死（issue #1-11）。 */
-  const inqYears = () => {
-    const cur = Number(String(TODAY()).slice(0, 4)) || new Date().getFullYear();
-    return { cur: String(cur), prev: String(cur - 1), curNum: cur, prevNum: cur - 1 };
+  /* 咨询人数按快照当天推导本年/上年，跨年不写死年份（issue #1-11）。 */
+  const inqYearPair = () => {
+    const y = Number(String(TODAY()).slice(0, 4)) || new Date().getFullYear();
+    return { cur: String(y), prev: String(y - 1) };
+  };
+  /* 缺口文案：永远不出现负数（issue #1-13）。 */
+  const gapLabel = (gap, over) => {
+    const g = Math.max(0, Number(gap) || 0);
+    const o = Math.max(0, Number(over) || 0);
+    if (g) return '缺 ' + g + ' 场';
+    if (o) return '超额 ' + o + ' 场';
+    return '刚好达标';
   };
   /* 完整日期 + 时间（旧快照提示用，issue #1-04）。 */
   const stampFull = (v) => {
@@ -410,10 +420,10 @@
     return CHASE.money
       .map((x) => {
         const o = byId(O(), x.orderId) || {};
-        const balance = o.balance == null ? Math.max(0, (o.price || 0) - (o.deposit || 0)) : o.balance;
-        return Object.assign({}, x, { order: o, balance });
+        const outstanding = orderOutstanding(o);
+        return Object.assign({}, x, { order: o, outstanding });
       })
-      .filter((x) => x.order.id && !x.order.settled && x.balance > 0);
+      .filter((x) => x.order.id && !x.order.void && !x.order.settled && x.outstanding > 0);
   }
 
   function chaseCopyText(kind, i) {
@@ -428,7 +438,7 @@
     const x = chaseMoneyRows()[i];
     if (!x) return '';
     const o = x.order;
-    return '催款 · ' + x.name + '（' + x.wxid + '）· 余款 ' + moneyExact(x.balance) +
+    return '催款 · ' + x.name + '（' + x.wxid + '）· 余款 ' + moneyExact(x.outstanding) +
       '\n订单：' + (o.day || '') + ' ' + (o.category || '') + ' · 成交 ' + moneyExact(o.price) +
       ' · 定金 ' + moneyExact(o.deposit) + ' · ' + (o.pay || '付款状态未填') +
       '\n要做：' + x.todo;
@@ -458,7 +468,7 @@
               const age = days(o.day || '', TODAY());
               return `<div class="chase-item">
                 <div class="ci-top"><span class="ci-name">${esc(x.name)}</span><span class="ci-id">${esc(x.wxid)}</span><span class="ci-age">${age == null ? '—' : '已 ' + age + ' 天'}</span></div>
-                <div class="ci-money">${moneyExact(x.balance)}</div>
+                <div class="ci-money">${moneyExact(x.outstanding)}</div>
                 <div class="ci-sub">${esc(o.day || '')} · ${esc(o.category || '')} · 成交 ${moneyExact(o.price)} · 定金 ${moneyExact(o.deposit)} · ${esc(o.pay || '付款状态未填')}</div>
                 <div class="ci-do">要做：${esc(x.todo)}</div>
                 <div class="ci-acts"><button class="btn" data-order="${esc(o.id)}">看订单</button><button class="btn" data-chase-copy="money:${i}">复制待办</button><button class="btn" data-copy-wx="${esc(x.wxid)}">复制微信号</button></div>
@@ -982,7 +992,7 @@
     months.forEach((m) => { const y = m.ym.slice(0, 4); by[y] = by[y] || {}; by[y][Number(m.ym.slice(5, 7))] = m; });
     /* 年份从快照日期推导；上年画满 12 个月，本年画到当前月份（12 月快照就是 12 个点，
        跨年自动切到去年 / 今年，不再写死 2026 / 2025、也不再漏掉 12 月）（issue #1-11）。 */
-    const yr = inqYears();
+    const yr = inqYearPair();
     const yPrev = by[yr.prev] || {}, yCur = by[yr.cur] || {};
     const curMonth = Math.min(12, Math.max(1, Number(String(TODAY()).slice(5, 7)) || 12));
     const a = Array.from({ length: 12 }, (_, i) => (yPrev[i + 1] ? yPrev[i + 1].persons : 0));
@@ -1115,7 +1125,7 @@
   }
   function pgOpsC() {
     const inq = INQ();
-    const yr = inqYears();
+    const yr = inqYearPair();
     const rem = (inq.reminder && inq.reminder.stats) || {};
     const bs = LEADS().filter((x) => x.type === 'B').sort((a, b) => (b.days || 0) - (a.days || 0)).slice(0, 6);
     const today = TODAY(), thisYm = today.slice(0, 7);
@@ -1141,14 +1151,14 @@
   }
 
   function pgIntakePending() {
-    const un = O().filter((x) => orderNeedsDeposit(x) && x.day && x.day < TODAY()).sort((a, b) => String(a.day).localeCompare(String(b.day)));
+    const un = O().filter((x) => !x.void && !depositPaid(x) && x.day && x.day < TODAY()).sort((a, b) => String(a.day).localeCompare(String(b.day)));
     const c = CORE();
     const target60 = c.target60 || 36, booked60 = c.booked60 || 0;
     const gap60 = c.gap60 == null ? Math.max(0, target60 - booked60) : c.gap60;
     const over60 = c.over60 == null ? Math.max(0, booked60 - target60) : c.over60;
     return stagePage('定档 · 待定档', '这单怎么锁档？', [
       sc('①', '待办', '已拍未付定金', un.length + ' 单', '', un.slice(0, 6).map((o) => srow('待收', 'cash', esc(md(o.day)) + ' ' + esc(o.category || '') + ' · ' + moneyW(o.price), '定金 ' + moneyW(o.deposit || 0) + ' · ' + esc(o.pay || ''), 'data-order="' + esc(o.id) + '"')).join('') || empty('没有未付定金单')) + jumpBar([['订单台账', 'orders']]),
-      sc('②', '在制', '未来 60 天已锁档', booked60 + ' 场', '', '<div class="list-row"><span class="name">目标</span><span class="note">' + target60 + ' 场 · ' + (over60 > 0 ? '超额 ' + over60 + ' 场' : '缺口 ' + gap60 + ' 场') + '</span></div><div class="list-row"><span class="name">可售空档</span><span class="note">' + gap60 + ' 个</span></div>' + jumpBar([['拍摄档期', 'shoot']])),
+      sc('②', '在制', '未来 60 天已锁档', booked60 + ' 场', '', '<div class="list-row"><span class="name">目标</span><span class="note">' + target60 + ' 场 · ' + gapLabel(gap60, over60) + '</span></div><div class="list-row"><span class="name">可售空档</span><span class="note">' + gap60 + ' 个</span></div>' + jumpBar([['拍摄档期', 'shoot']])),
       sc('③', '闸门', '不过不许锁档', '1 项', 'gate', gapRow('定金到账 + 合同签', '当前无校验（未收定金也能锁档）')),
       sc('④', '缺口', '这页依赖但没记录', '2', 'gap', gapRow('报价单结构', '套餐 / 精修 / 交付 / 定金') + gapRow('合同状态', '无字段'))
     ]);
@@ -1164,7 +1174,7 @@
   }
   function pgIntakeFunnel() {
     const y = INQ().years || [];
-    const yr = inqYears();
+    const yr = inqYearPair();
     const y26 = (y.find((x) => x.year === yr.cur) || {}).persons || 0;
     const y25 = (y.find((x) => x.year === yr.prev) || {}).persons || 0;
     return stagePage('定档 · 漏斗', '联系到成交，掉在哪？', [
@@ -1176,9 +1186,9 @@
   }
   function pgShootWeek() {
     const lim = addDay(TODAY(), 14);
-    const up = O().filter((x) => notCancelled(x) && x.day && x.day >= TODAY() && x.day <= lim).sort((a, b) => String(a.day).localeCompare(String(b.day)));
+    const up = O().filter((x) => !x.void && x.day && x.day >= TODAY() && x.day <= lim).sort((a, b) => String(a.day).localeCompare(String(b.day)));
     return stagePage('拍摄 · 本周档期', '这周拍什么、准备什么、谁去？', [
-      sc('①', '待办', '未来 14 天', up.length + ' 场', '', up.map((o) => srow(md(o.day).slice(3), 'book', esc(o.category || '') + ' · ' + esc(o.client || o.ref || ''), moneyW(o.price) + ' · 定金' + (orderNeedsDeposit(o) ? '未收' : ((o.settled || o.free) ? '已结清' : '已收')) + ' · ' + esc(o.photographer || '主拍未填'), 'data-order="' + esc(o.id) + '"')).join('') || empty('未来 14 天没有拍摄')),
+      sc('①', '待办', '未来 14 天', up.length + ' 场', '', up.map((o) => srow(md(o.day).slice(3), 'book', esc(o.category || '') + ' · ' + esc(o.client || o.ref || ''), moneyW(o.price) + ' · 定金' + (depositPaid(o) ? '已收' : '未收') + ' · ' + esc(o.photographer || '主拍未填'), 'data-order="' + esc(o.id) + '"')).join('') || empty('未来 14 天没有拍摄')),
       sc('②', '在制', '准备中', '—', '', empty('没有准备状态字段，先列缺口。')),
       sc('③', '闸门', '拍完才算过', '2 项', 'gate', gapRow('素材交接（卡 → Mac）', '无记录') + gapRow('双备份完成', '无记录')),
       sc('④', '缺口', '这页依赖但没记录', '3', 'gap', gapRow('地点 / 联系人 / 到场时间', '档期表无') + gapRow('主拍 / 机位', '22.8% 空') + gapRow('加时 / 变更', '影响尾款'))
@@ -1186,8 +1196,8 @@
   }
   function pgShootPrep() {
     const lim = addDay(TODAY(), 7);
-    const up = O().filter((x) => notCancelled(x) && x.day && x.day >= TODAY() && x.day <= lim);
-    const need = up.filter((o) => orderNeedsDeposit(o));
+    const up = O().filter((x) => !x.void && x.day && x.day >= TODAY() && x.day <= lim);
+    const need = up.filter((o) => !depositPaid(o));
     return stagePage('拍摄 · 准备清单', '每场开拍前，缺什么？', [
       sc('①', '待办', '待准备场次', up.length + ' 场', '', up.map((o) => srow('准备', 'book', esc(md(o.day)) + ' ' + esc(o.category || ''), '地点/联系人/风格参考 未记录', 'data-order="' + esc(o.id) + '"')).join('') || empty('未来 7 天没有拍摄')),
       sc('②', '沟通清单', '拍前要谈定的 5 件事', (up.length - need.length) + ' / ' + up.length + ' 场已收定金或已结清', '', '<div class="list-row"><span class="name">① 钱：定金 + 尾款时间 + 改期规则</span><span class="note">' + (need.length ? need.length + ' 场还没收定金' : '全部已收 / 已结清') + '</span></div>' + gapRow('② 地点 / 联系人 / 集合时间', '档期表无字段') + gapRow('③ 流程 / 时间表（几点到、拍多久）', '无字段') + gapRow('④ 服装 / 造型 / 特殊要求', '无字段') + gapRow('⑤ 器材 / 卡 / 电池 / 搭档', '无字段')),
@@ -1198,7 +1208,7 @@
   function pgShootConflict() {
     const lim = addDay(TODAY(), 60);
     const byDay = {};
-    O().filter((x) => notCancelled(x) && x.day && x.day >= TODAY() && x.day <= lim).forEach((o) => { (byDay[o.day] = byDay[o.day] || []).push(o); });
+    O().filter((x) => !x.void && x.day && x.day >= TODAY() && x.day <= lim).forEach((o) => { (byDay[o.day] = byDay[o.day] || []).push(o); });
     const days = Object.keys(byDay).filter((d) => byDay[d].length > 1).sort();
     return stagePage('拍摄 · 冲突检查', '同一天有没有撞场？', [
       sc('①', '待办', '冲突天数', days.length + ' 天', '', days.map((d) => srow('冲突', 'deliver', esc(md(d)) + ' · ' + byDay[d].length + ' 场', byDay[d].map((o) => esc(o.category || '')).join(' / '), 'data-order="' + esc(byDay[d][0].id) + '"')).join('') || empty('未来 60 天没有同日多场')),
@@ -1261,7 +1271,7 @@
     ]);
   }
   function pgAssetsArchive() {
-    const settled = O().filter((x) => notCancelled(x) && x.settled).length;
+    const settled = O().filter((x) => !x.void && x.settled).length;
     return stagePage('后期 · 归档检查', '哪场没归档？', [
       sc('①', '待办', '归档检查', '未接入', '', empty('还没有归档状态。骨架先立位置：每场拍摄 7 天内应确认「命名 + 备份 + 交付」三件事。') + gapRow('已结清单数', settled + ' 单（不等于已归档）')),
       sc('②', '在制', '命名规范', '—', '', gapRow('命名', '日期_客户_类型_机位') + gapRow('现状', '命名不一致')),
@@ -1303,7 +1313,7 @@
   function viewToday() {
     const c = CORE(), g = GROW(), inq = INQ(), a = ANNUAL();
     const years = inq.years || [];
-    const yr = inqYears();
+    const yr = inqYearPair();
     const y26 = (years.find((y) => y.year === yr.cur) || {}).persons || 0;
     const y25 = (years.find((y) => y.year === yr.prev) || {}).persons || 0;
     const target = c.target60 || 36, booked = c.booked60 || 0;
@@ -1314,7 +1324,7 @@
     const retA = ret.filter(retActive);
     const retPromised = retA.filter((x) => x.due_source === 'promise').length;
     const retKnown = retA.filter((x) => x.progress && x.progress !== '未填').length;
-    const todayShoots = O().filter((x) => notCancelled(x) && x.day === TODAY()).length;
+    const todayShoots = O().filter((x) => !x.void && x.day === TODAY()).length;
     const rem = (inq.reminder && inq.reminder.stats) || {};
     const remB = rem.b || 0, remC = rem.c || 0, remTotal = rem.total || 0;
     const cd = countdownParts(a.year);
@@ -1333,7 +1343,7 @@
     const q = [
       ...collect.slice(0, 2).map((x) => ({ tag: '资金', cls: 'cash', title: '催：' + md(x.day) + ' 尾款', sub: moneyW(x.amount) + ' · 逾期 ' + x.aged + ' 天 · ' + (x.pay || '未填'), kind: 'order', id: x.id })),
       ...retA.slice(0, 1).map((x) => ({ tag: '后期', cls: 'deliver', title: '派修：' + md(x.day) + ' ' + x.category, sub: retDueText(x) + ' · ' + retLeftText(x) + ' · 主拍 ' + x.photo, kind: 'retouch', id: x.id })),
-      ...up.slice(0, 1).map((x) => ({ tag: '定档', cls: 'book', title: '确认：' + md(x.day) + ' ' + x.category, sub: '+' + x.inDays + ' 天 · ' + moneyW(x.amount) + ' · 定金' + (orderNeedsDeposit(x) ? '未收' : ((x.settled || x.free) ? '已结清' : '已收')), kind: 'order', id: x.id })),
+      ...up.slice(0, 1).map((x) => ({ tag: '定档', cls: 'book', title: '确认：' + md(x.day) + ' ' + x.category, sub: '+' + x.inDays + ' 天 · ' + moneyW(x.amount) + ' · 定金' + (depositPaid(x) ? '已收' : '未收'), kind: 'order', id: x.id })),
       ...leads.filter((l) => l.type === 'B').slice(0, 1).map((l) => ({ tag: '运营', cls: 'lead', title: '回访：' + l.name, sub: (l.days == null ? '—' : l.days + ' 天前') + ' · 合作 ' + l.count + ' 次', kind: 'lead', id: l.id }))
     ].slice(0, 5);
     return `
@@ -1441,13 +1451,13 @@
     const total = rows.length;
     const page = Math.min(PAGE.growth, Math.max(1, Math.ceil(total / PSIZE.growth)));
     rows = rows.slice((page - 1) * PSIZE.growth, page * PSIZE.growth);
-    const yr = inqYears();
+    const yr = inqYearPair();
     const target60 = c.target60 || 36, booked60 = c.booked60 || 0;
     const gap60 = c.gap60 == null ? Math.max(0, target60 - booked60) : c.gap60;
     const over60 = c.over60 == null ? Math.max(0, booked60 - target60) : c.over60;
     return `<div class="view-head"><h1>增长</h1><p>下个月有没有活 · 渠道是伙伴，不是背指标的下属</p><span class="spacer"></span><button class="btn" data-copy-prompt="growth">复制走动话术</button></div>
       <div class="stat-grid">
-        ${statBox('未来 60 天', `${booked60} / ${target60}`, over60 > 0 ? `超额 ${over60} 场` : `缺 ${gap60} 场`, 'teal')}
+        ${statBox('未来 60 天', `${booked60} / ${target60}`, gapLabel(gap60, over60), 'teal')}
         ${statBox('本周', `${(g.weeks[0] || {}).booked || 0} / ${g.weekTarget || 4.2}`, '目标 4.2 场/周', 'gold')}
         ${statBox('今年新合作', `${g.newChannelsYear || 0} 家`, '近 90 天活跃 ' + (g.activeChannels90 || 0) + ' 家', 'sky')}
         ${statBox('沉默 B 端', `${g.silentCount || 0} 位`, `历史 ${g.silentOrders || 0} 单 / ${moneyW(g.silentAmount || 0)}`, 'coral')}
@@ -1514,7 +1524,7 @@
     return `<div class="view-head"><h1>订单</h1><p>这单到哪了 · ${all.length} 单可查</p><span class="spacer"></span><button class="btn" data-export="orders">导出 CSV</button></div>
       <div class="stat-grid">${statBox('累计订单', all.length, `今年 ${c.yearCount || 0} 单`, 'sky')}${statBox('今年营收', moneyW(c.yearRevenue), `${c.yearCount || 0} 单`, 'teal')}${statBox('本月', `${c.monthCount || 0} 单`, moneyW(c.monthRevenue), 'gold')}${statBox('客单价', moneyW(c.avgTicket), '全量均值', 'coral')}</div>
       <div class="card" style="margin-top:12px"><div class="card-head"><span class="card-title">订单台账</span><span class="card-meta">${total} 条</span></div><div class="toolbar"><input id="ordersQ" placeholder="搜客户 / 日期 / 渠道 / 单号" value="${esc(FILTER.ordersQ)}"><button class="btn" data-apply="ordersQ">搜索</button><select id="ordersCat"><option value="all">全部类别</option>${cats.map((x) => `<option value="${esc(x)}" ${FILTER.ordersCat === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select><span class="faint" style="font-size:calc(10px * var(--fs,1))">点行看详情 / 收款 / 写回</span></div>
-      <div class="table-wrap"><table class="psh"><thead><tr><th>档期</th><th>类别</th><th>客户 / 推荐</th><th>金额</th><th>付款</th><th>流程</th><th>主拍</th><th>推荐</th></tr></thead><tbody>${rows.map((x) => `<tr data-order="${esc(x.id)}"><td>${esc(x.day || '—')}</td><td>${esc(x.category || '—')}</td><td class="strong">${esc(x.client || x.ref || '—')}</td><td class="num">${moneyExact(x.price)}</td><td><span class="badge ${x.settled && !x.cancelled ? 'teal' : 'coral'}">${esc(x.pay || '未填')}</span>${x.cancelled ? ' <span class="badge coral" title="退单保留历史，不计营收 / 应收 / 档期">退单</span>' : ''}</td><td>${esc(x.flow && x.flow !== '流程' ? x.flow : '—')}</td><td>${esc(x.photographer || '—')}</td><td>${esc(x.ref || '—')}</td></tr>`).join('') || '<tr><td colspan="8">' + empty('没有匹配的订单') + '</td></tr>'}</tbody></table></div>${pager('orders', total, PSIZE.orders)}</div>`;
+      <div class="table-wrap"><table class="psh"><thead><tr><th>档期</th><th>类别</th><th>客户 / 推荐</th><th>金额</th><th>付款</th><th>流程</th><th>主拍</th><th>推荐</th></tr></thead><tbody>${rows.map((x) => `<tr data-order="${esc(x.id)}"><td>${esc(x.day || '—')}</td><td>${esc(x.category || '—')}</td><td class="strong">${esc(x.client || x.ref || '—')}</td><td class="num">${moneyExact(x.price)}</td><td><span class="badge ${x.settled && !x.void ? 'teal' : 'coral'}">${esc(x.pay || '未填')}</span>${x.void ? ' <span class="badge coral" title="退单保留历史，不计营收 / 应收 / 档期">退单</span>' : ''}</td><td>${esc(x.flow && x.flow !== '流程' ? x.flow : '—')}</td><td>${esc(x.photographer || '—')}</td><td>${esc(x.ref || '—')}</td></tr>`).join('') || '<tr><td colspan="8">' + empty('没有匹配的订单') + '</td></tr>'}</tbody></table></div>${pager('orders', total, PSIZE.orders)}</div>`;
   }
 
   /* ------------------------------------------------ 视图：现金 */
@@ -1546,9 +1556,9 @@
       const start = new Date(t + 'T00:00:00'); start.setDate(start.getDate() + i * 7);
       const end = new Date(start); end.setDate(end.getDate() + 6);
       const s = localDay(start), e = localDay(end);
-      const rows = O().filter((x) => notCancelled(x) && x.day && x.day >= s && x.day <= e && x.day >= t);
+      const rows = O().filter((x) => !x.void && x.day && x.day >= s && x.day <= e && x.day >= t);
       // 只画未收部分：已付全款 / 免单 / 退单余额 0，不再显示未来回款（issue #1-03）。
-      out.push({ label: (start.getMonth() + 1) + '/' + start.getDate(), amount: rows.reduce((a, b) => a + orderBalance(b), 0), n: rows.length });
+      out.push({ label: (start.getMonth() + 1) + '/' + start.getDate(), amount: rows.reduce((a, b) => a + orderOutstanding(b), 0), n: rows.length });
     }
     return out;
   }
@@ -1596,7 +1606,7 @@
     const trend = (SNAP.trend || []).slice(-12);
     const max = Math.max(1, ...trend.map((t) => t.price));
     const months = (SNAP.inquiry.months || []).slice(-12);
-    const yr = inqYears();
+    const yr = inqYearPair();
     return `<div class="two-col"><div class="card"><div class="card-head"><span class="card-title">近 12 个月营收</span><span class="card-meta">按档期日</span></div><div class="chart" style="height:190px">${trend.map((t, i) => { const h = Math.max(2, t.price / max * 150); return `<div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px"><span style="font:9px var(--mono);color:var(--text-3)">${t.price ? moneyW(t.price) : ''}</span><div style="width:70%;height:${h}px;background:var(--teal);opacity:.65;border-radius:2px"></div><span style="font:8px var(--mono);color:var(--text-3)">${t.label.slice(2)}</span></div>`; }).join('')}</div></div><div class="card"><div class="card-head"><span class="card-title">月度汇总</span><span class="card-meta">导出可用</span></div><div class="table-wrap" style="max-height:210px"><table class="psh"><thead><tr><th>月份</th><th>单量</th><th>营收</th></tr></thead><tbody>${trend.map((t) => `<tr><td>${t.label}</td><td class="num">${t.count}</td><td class="num">${moneyW(t.price)}</td></tr>`).join('')}</tbody></table></div></div></div><div class="card" style="margin-top:12px"><div class="card-head"><span class="card-title">经营结论</span><span class="card-meta">只读</span></div><div class="list"><div class="list-row"><span class="name">今年营收</span><span class="note">${moneyW(CORE().yearRevenue)} · ${CORE().yearCount} 单</span></div><div class="list-row"><span class="name">应收 / 超 90 天</span><span class="note">${moneyW(CORE().unsettledAmount)} / ${moneyW(CORE().overdue90Amount)}</span></div><div class="list-row"><span class="name">联系同比</span><span class="note">${((INQ().years || []).find((y) => y.year === yr.cur) || {}).persons || 0} vs ${((INQ().years || []).find((y) => y.year === yr.prev) || {}).persons || 0}</span></div><div class="list-row"><span class="name">交付超期</span><span class="note">${(SNAP.actions && SNAP.actions.retouchTotal) || 0} 单</span></div></div><div class="d-actions"><button class="btn" data-export="orders">导出订单 CSV</button><button class="btn" data-export="channels">导出渠道 CSV</button></div></div>`;
   }
 
@@ -1654,7 +1664,7 @@
     const settled = !!o.settled;
     const body = `<div class="d-big" style="color:${settled ? 'var(--teal)' : 'var(--gold)'}">${moneyW(o.price)}</div>
       <div class="d-note">${esc(o.day || '—')} · ${esc(o.category || '—')} · <span class="badge ${settled ? 'teal' : 'coral'}">${esc(o.pay || '未填')}</span></div>
-      <div class="kv"><span>客户</span><b>${esc(o.client || '—')}</b></div><div class="kv"><span>流程 / 状态</span><b>${esc(o.flow || '—')} / ${esc(o.orderStatus || '—')}</b></div><div class="kv"><span>主拍 / 团队</span><b>${esc(o.photographer || '—')} / ${esc((o.team || []).join('、') || '—')}</b></div><div class="kv"><span>推荐 / 对接</span><b>${esc(o.ref || '—')} / ${esc(o.handler || '—')}</b></div><div class="kv"><span>定金 / 余款</span><b>${moneyW(o.deposit)} / ${moneyW(o.balance == null ? Math.max(0, (o.price || 0) - (o.deposit || 0)) : o.balance)}</b></div><div class="kv"><span>拍摄备注</span><b>${esc(o.note || '—')}</b></div><div class="kv"><span>付款备注</span><b>${esc(o.payNote || '—')}</b></div>
+      <div class="kv"><span>客户</span><b>${esc(o.client || '—')}</b></div><div class="kv"><span>流程 / 状态</span><b>${esc(o.flow || '—')} / ${esc(o.orderStatus || '—')}</b></div><div class="kv"><span>主拍 / 团队</span><b>${esc(o.photographer || '—')} / ${esc((o.team || []).join('、') || '—')}</b></div><div class="kv"><span>推荐 / 对接</span><b>${esc(o.ref || '—')} / ${esc(o.handler || '—')}</b></div><div class="kv"><span>成交价 / 已收定金 / 未收</span><b>${moneyW(o.price)} / ${moneyW(o.receivedDeposit != null ? o.receivedDeposit : o.deposit)} / ${moneyW(orderOutstanding(o))}</b></div><div class="kv"><span>拍摄备注</span><b>${esc(o.note || '—')}</b></div><div class="kv"><span>付款备注</span><b>${esc(o.payNote || '—')}</b></div>
       <div class="d-actions"><button class="btn primary" data-write-call="${esc(o.id)}" ${settled ? 'disabled' : ''}>标记已催</button><button class="btn" data-write-paid="${esc(o.id)}" ${settled ? 'disabled' : ''}>标记已结清</button><button class="btn" data-copy-order="${esc(o.id)}">复制摘要</button></div>
       <div class="d-note">写回只改「付款状态 / 付款备注」，不碰金额。写前会读值，写后读回。</div>`;
     openDrawer('订单 · ' + (o.client || o.day || o.id), 'ORDER · ' + (o.day || ''), body);
@@ -2477,10 +2487,10 @@
     for (let i = 0; i < n; i++) {
       const start = addDay(TODAY(), offset + i * 7);
       const end = addDay(start, 6);
-      const rows = O().filter((o) => notCancelled(o) && o.day && o.day >= start && o.day <= end);
+      const rows = O().filter((o) => !o.void && o.day && o.day >= start && o.day <= end);
       const d = new Date(start + 'T00:00:00');
       // 金额按未收部分（成交价 − 已收定金）算：已结清 / 免单 / 退单为 0（issue #1-01/02/03）。
-      out.push({ label: (d.getMonth() + 1) + '/' + d.getDate(), days: rows.length, amount: rows.reduce((a, b) => a + orderBalance(b), 0) });
+      out.push({ label: (d.getMonth() + 1) + '/' + d.getDate(), days: rows.length, amount: rows.reduce((a, b) => a + orderOutstanding(b), 0) });
     }
     return out;
   }
@@ -2505,7 +2515,7 @@
     const rem = (inq.reminder || {}), rs = rem.stats || {};
     const bList = (rem.b || []).slice();
     const cList = (rem.c || []).slice();
-    const orders = O().filter(notCancelled), ret = RET(), collect = COLLECT();
+    const orders = O().filter((x) => !x.void), ret = RET(), collect = COLLECT();
     const today = TODAY();
     const months = deckMonths(8);
     const labels = months.map((m) => m.label);
@@ -2582,12 +2592,12 @@
     const target60 = c.target60 || 36;
     const gap60 = c.gap60 == null ? Math.max(0, target60 - booked60) : c.gap60;
     const over60 = c.over60 == null ? Math.max(0, booked60 - target60) : c.over60;
-    const depositMiss = bookRows.filter((o) => orderNeedsDeposit(o)).length;
+    const depositMiss = bookRows.filter((o) => !depositPaid(o)).length;
     const weeksBook = deckWeeks(0, 8);
     const booking = {
       idx: '03', name: '定档', en: 'BOOKING', tone: 'amber', sev: depositMiss ? 'danger' : 'warn',
       pill: '未来 60 天 ' + booked60 + ' 场',
-      sub: plainSub('目标 ' + target60 + ' 场 · ' + (over60 > 0 ? '超额 ' + over60 + ' 场' : '缺 ' + gap60 + ' 场')),
+      sub: plainSub('目标 ' + target60 + ' 场 · ' + gapLabel(gap60, over60)),
       kpis: [
         [String(booked60), '场', '未来 60 天', '目标 ' + target60],
         [String(over60 > 0 ? over60 : gap60), '场', over60 > 0 ? '超额' : '缺口', over60 > 0 ? '已超目标，不需补缺口' : '日均需 ' + (target60 / 60).toFixed(1) + ' 场'],
@@ -2608,7 +2618,7 @@
 
     /* 04 拍摄 */
     const shoot14 = orders.filter((o) => o.day && o.day >= today && o.day <= addDay(today, 14)).sort((x, y) => (x.day < y.day ? -1 : 1));
-    const shootMiss = shoot14.filter((o) => orderNeedsDeposit(o)).length;
+    const shootMiss = shoot14.filter((o) => !depositPaid(o)).length;
     const byDay = {};
     shoot14.forEach((o) => { (byDay[o.day] = byDay[o.day] || []).push(o); });
     const clash = Object.keys(byDay).filter((d) => byDay[d].length > 1).length;
@@ -2687,7 +2697,7 @@
     };
 
     /* 07 沟通（不是节点：挂在「定档」与「拍摄」上的动作浮标） */
-    const upMiss = up.filter((x) => orderNeedsDeposit(x)).length;
+    const upMiss = up.filter((x) => !depositPaid(x)).length;
     const connect = {
       idx: 'C', name: '沟通', en: 'OUTREACH', tone: 'cyan', sev: upMiss ? 'warn' : 'ok',
       pill: '15 天内 ' + up.length + ' 场',
@@ -2698,7 +2708,7 @@
         [String(upMiss), '场', '未收定金', '先确认付款再谈流程'],
       ],
       cols: ['日期', '类别', '这一场该沟通什么', '状态'],
-      rows: up.slice(0, 8).map((x) => [esc(String(x.day || '').slice(5)), esc(x.category || '—'), (orderNeedsDeposit(x) ? '先收定金，再排流程' : '拍前 7 天：地点 / 流程 / 服装 / 集合时间'), deckRowStatus(x.pay || '未填')]),
+      rows: up.slice(0, 8).map((x) => [esc(String(x.day || '').slice(5)), esc(x.category || '—'), (depositPaid(x) ? '拍前 7 天：地点 / 流程 / 服装 / 集合时间' : '先收定金，再排流程'), deckRowStatus(x.pay || '未填')]),
       chart: deckWeeks(0, 8).map((w) => w.days), chartLabels: deckWeeks(0, 8).map((w) => w.label), unit: '场', chartLabel: '未来 8 周拍摄场次（沟通节奏）',
       src: '飞书 · 档期表（未来 15 天）',
       alerts: [
@@ -3101,11 +3111,12 @@
     const debtExpect = (function () {
       const t0 = snap.today; const agg = {};
       (snap.orders || []).forEach((x) => {
-        if (x.cancelled || !x.day || x.day >= t0 || x.free) return;
-        // 与口径一致：未收部分（成交价 − 已收定金）；旧快照无 balance 时按同规则兜底
-        const bal = x.balance != null ? Math.max(0, Number(x.balance) || 0)
-          : (x.settled ? 0 : Math.max(0, (Number(x.price) || 0) - (Number(x.deposit) || 0)));
-        if (!(bal > 0)) return;
+        if (!x.day || x.day >= t0 || x.free || x.void) return;
+        if (x.pay === '已付余款' || x.pay === '已付全款' || x.settled) return;
+        // 独立复算未收部分：成交价 − 已收定金（状态写明未付定金 → 定金未收）；不读 x.outstanding
+        const recv = String(x.pay || '').indexOf('未付定金') >= 0 ? 0 : Math.min(Number(x.price) || 0, Number(x.deposit) || 0);
+        const bal = Math.max(0, (Number(x.price) || 0) - recv);
+        if (bal <= 0) return;
         const k = String(x.ref || '').trim(); if (!k) return;
         agg[k] = (agg[k] || 0) + bal;
       });
