@@ -12,7 +12,7 @@
 > - 数据只在**你自己的**飞书 Base 里，本仓库不含任何真实数据
 > - **微信侧只有一张飞书「客资」表，由使用者本人人工填写**；本仓库不接入任何自动化取数，也不读取本机聊天记录或通讯录
 > - 所有私有配置走环境变量，源码里没有 token、表 ID、本机路径
-> - 非商业使用免费（PolyForm Noncommercial 1.0.0），商业使用需书面授权
+> - 小团队（≤10 人）自己用免费（含自己工作室经营）；超过 10 人或转售/对外托管需书面授权
 
 ---
 
@@ -411,9 +411,9 @@ photo-studio-hub/
 
 ## 九、许可证与商用联系
 
-- 代码：**PolyForm Noncommercial License 1.0.0**，见 [LICENSE](LICENSE)
-- 商业使用（含公司 / 工作室经营、SaaS、外包交付）需**书面授权**，见 [COMMERCIAL.md](COMMERCIAL.md)
-- 这是一份 **source-available** 许可证，不是 OSI 意义上的开源许可证；名分与公开范围见 [docs/OPEN-SOURCE.md](docs/OPEN-SOURCE.md)
+- 代码：**ForYouth Studio Hub License 1.0**（小团队 ≤10 人免费自用，禁止转售），见 [LICENSE](LICENSE)
+- **超过 10 人、转售/再分发、打包进你卖的产品、对外提供 SaaS/代运营** 需**书面授权**，见 [COMMERCIAL.md](COMMERCIAL.md)
+- 这是一份 **source-available** 许可（源码公开、允许小团队免费自用），不是 OSI 意义上的开源许可证；名分与公开范围见 [docs/OPEN-SOURCE.md](docs/OPEN-SOURCE.md)
 - 商用授权 / 合作咨询：**yaoyuestudio@gmail.com**，邮件主题写 `ForYouth 商用授权`
 - 微信：扫描下方二维码（授权一律以邮件确认 + 书面文件为准）
 

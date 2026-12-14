@@ -1,133 +1,92 @@
-# PolyForm Noncommercial License 1.0.0
+# ForYouth Studio Hub License 1.0
+# （ForYouth 工作室中台免费使用许可 1.0）
 
-Required Notice: Copyright 2026 ForYouth
+Copyright 2026 ForYouth · Contact: yaoyuestudio@gmail.com
+Required Notice: Copyright 2026 ForYouth (yaoyuestudio@gmail.com)
 
-<https://polyformproject.org/licenses/noncommercial/1.0.0>
+> 中文与英文版本具有同等效力；如解释有歧义，以**中文版**为准。
+> The Chinese and English versions have equal effect; in case of ambiguity, the **Chinese version** prevails.
 
-## Acceptance
+---
 
-In order to get any license under these terms, you must agree
-to them as both strict obligations and conditions to all
-your licenses.
+## 一、中文版
 
-## Copyright License
+### 1. 你可以免费做什么（无需授权）
 
-The licensor grants you a copyright license for the
-software to do everything you might do with the software
-that would otherwise infringe the licensor's copyright
-in it for any permitted purpose.  However, you may
-only distribute the software according to [Distribution
-License](#distribution-license) and make changes or new works
-based on the software according to [Changes and New Works
-License](#changes-and-new-works-license).
+- **个人**，以及**成员合计不超过 10 人（含全职、兼职、外包）的工作室 / 小团队**，可以免费：
+  - 复制、安装、运行本项目；
+  - 修改源码、二次开发；
+  - 部署在自己的电脑 / 服务器上，供本团队内部使用；
+  - **用于自己的经营业务**（接单、排期、收款、客户管理、催款催图等）。
+- 上面这些用途**不需要付费、不需要事先申请**。
 
-## Distribution License
+### 2. 未经书面授权，你不能做什么
 
-The licensor grants you an additional copyright license
-to distribute copies of the software.  Your license
-to distribute covers distributing the software with
-changes and new works permitted by [Changes and New Works
-License](#changes-and-new-works-license).
+- 不得**出售、出租、转授权、分发**本软件（包括你修改过的版本）；
+- 不得把本软件或其修改版**打包进你对外销售或收费的产品 / 服务**；
+- 不得用本软件向第三方提供**付费或免费的托管服务**（SaaS、代运营、代管账号）；
+- 不得去除或篡改本文件、版权声明与许可声明。
 
-## Notices
+> 一句话：**自己用可以，拿去卖不行。**
 
-You must ensure that anyone who gets a copy of any part of
-the software from you also gets a copy of these terms or the
-URL for them above, as well as copies of any plain-text lines
-beginning with `Required Notice:` that the licensor provided
-with the software.  For example:
+### 3. 什么时候需要书面商业授权
 
-> Required Notice: Copyright Yoyodyne, Inc. (http://example.com)
+出现以下任一情况，必须事先取得书面商业授权（见 `COMMERCIAL.md`）：
 
-## Changes and New Works License
+- 使用方**成员超过 10 人**；
+- 要做第 2 条里的任何一件事（转售 / 再分发 / 打包销售 / 对外托管服务）；
+- 需要把本软件作为你商业产品的一部分交付给客户。
 
-The licensor grants you an additional copyright license to
-make changes and new works based on the software for any
-permitted purpose.
+### 4. 授权终止
 
-## Patent License
+- 违反本许可的，你的授权自动终止；
+- 收到书面违约通知后，**30 天内**停止违约行为并完成整改的，授权可以恢复；逾期未改的，授权终止；
+- 你不再使用本软件、且已删除所有副本的，本许可随之结束。
 
-The licensor grants you a patent license for the software that
-covers patent claims the licensor can license, or becomes able
-to license, that you would infringe by using the software.
+### 5. 免责与版权
 
-## Noncommercial Purposes
+- 本软件按「现状」提供，不附带任何明示或默示担保；在法律允许的最大范围内，作者不对使用本软件产生的任何损失负责。
+- 本软件版权归 **ForYouth** 所有；本许可只授予使用许可，不转让版权。
+- 本许可不限制法律赋予你的合理使用等权利。
 
-Any noncommercial purpose is a permitted purpose.
+---
 
-## Personal Uses
+## 二、English Version
 
-Personal use for research, experiment, and testing for
-the benefit of public knowledge, personal study, private
-entertainment, hobby projects, amateur pursuits, or religious
-observance, without any anticipated commercial application,
-is use for a permitted purpose.
+### 1. What you may do for free (no license required)
 
-## Noncommercial Organizations
+- **Individuals**, and **studios / small teams of 10 or fewer people in total (including full-time, part-time and contractors)**, may, free of charge:
+  - copy, install and run this software;
+  - modify the source and build derivative works;
+  - deploy it on your own computers or servers for internal team use;
+  - **use it for your own business** (bookings, scheduling, invoicing, client management, payment/follow-up reminders, etc.).
+- None of the above requires payment or prior application.
 
-Use by any charitable organization, educational institution,
-public research organization, public safety or health
-organization, environmental protection organization,
-or government institution is use for a permitted purpose
-regardless of the source of funding or obligations resulting
-from the funding.
+### 2. What you may NOT do without written authorization
 
-## Fair Use
+- You may not **sell, rent, sublicense or redistribute** this software, including modified versions;
+- You may not **bundle** this software or a modified version into any product or service you sell or charge for;
+- You may not provide a **paid or free hosted service** (SaaS, managed operation, account hosting) based on this software to third parties;
+- You may not remove or alter this file, copyright notices or license notices.
 
-You may have "fair use" rights for the software under the
-law. These terms do not limit them.
+> In one sentence: **use it yourself freely; do not sell it.**
 
-## No Other Rights
+### 3. When a written commercial license is required
 
-These terms do not allow you to sublicense or transfer any of
-your licenses to anyone else, or prevent the licensor from
-granting licenses to anyone else.  These terms do not imply
-any other licenses.
+You must obtain a written commercial license in advance (see `COMMERCIAL.md`) if:
 
-## Patent Defense
+- your organization has **more than 10 members**; or
+- you want to do anything in Section 2 (resale, redistribution, bundling, hosted service); or
+- you need to deliver this software to clients as part of a commercial product.
 
-If you make any written claim that the software infringes or
-contributes to infringement of any patent, your patent license
-for the software granted under these terms ends immediately. If
-your company makes such a claim, your patent license ends
-immediately for work on behalf of your company.
+### 4. Termination
 
-## Violations
+- Your license terminates automatically if you violate these terms;
+- It may be restored if, within **30 days** of written notice, you stop the violation and fully correct it; otherwise it ends;
+- This license ends when you stop using the software and delete all copies.
 
-The first time you are notified in writing that you have
-violated any of these terms, or done anything with the software
-not covered by your licenses, your licenses can nonetheless
-continue if you come into full compliance with these terms,
-and take practical steps to correct past violations, within
-32 days of receiving notice.  Otherwise, all your licenses
-end immediately.
+### 5. Disclaimer and copyright
 
-## No Liability
-
-***As far as the law allows, the software comes as is, without
-any warranty or condition, and the licensor will not be liable
-to you for any damages arising out of these terms or the use
-or nature of the software, under any kind of legal claim.***
-
-## Definitions
-
-The **licensor** is the individual or entity offering these
-terms, and the **software** is the software the licensor makes
-available under these terms.
-
-**You** refers to the individual or entity agreeing to these
-terms.
-
-**Your company** is any legal entity, sole proprietorship,
-or other kind of organization that you work for, plus all
-organizations that have control over, are under the control of,
-or are under common control with that organization.  **Control**
-means ownership of substantially all the assets of an entity,
-or the power to direct its management and policies by vote,
-contract, or otherwise.  Control can be direct or indirect.
-
-**Your licenses** are all the licenses granted to you for the
-software under these terms.
-
-**Use** means anything you do with the software requiring one
-of your licenses.
+- The software is provided "as is", without any express or implied warranty. To the maximum extent permitted by law, the author is not liable for any damages arising from its use.
+- Copyright in this software belongs to **ForYouth**. This license grants use rights only and does not transfer copyright.
+- This license does not limit rights you have under applicable law, such as fair use.

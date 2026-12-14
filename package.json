@@ -3,7 +3,7 @@
   "version": "0.2.0",
   "private": true,
   "type": "module",
-  "license": "PolyForm-Noncommercial-1.0.0",
+  "license": "SEE LICENSE IN LICENSE",
   "description": "摄影工作室中台：飞书多维表格驱动的经营面板（工作台 + 3D 驾驶舱 + 微信客资）。数据只来自你自己的 Base。",
   "exports": {
     ".": "./index.js",
