@@ -1,0 +1,2541 @@
+{
+  "note": "由导出代码实际读取的 11 张飞书多维表格结构整理而来。表名与字段名是建议值，不含任何真实/测试表 ID、Base token 或本机路径。",
+  "tables": [
+    {
+      "index": 1,
+      "name": "档期表",
+      "role": "硬必填",
+      "env": "PSH_TABLE_ORDERS",
+      "usage": "逐单记录档期、金额、付款与人员；营收、应收、档期、增长都从这张表算。",
+      "field_count": 42,
+      "fields": [
+        {
+          "name": "⏰档期",
+          "type": 5,
+          "ui_type": "DateTime",
+          "primary": true,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "月",
+          "type": 20,
+          "ui_type": "Formula",
+          "primary": false,
+          "options": [],
+          "formula_expression": "TEXT(bitable::$table[$TABLE].$field[$FIELD],\"MM\")"
+        },
+        {
+          "name": "原始档期",
+          "type": 5,
+          "ui_type": "DateTime",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "星期",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [
+            "日",
+            "六",
+            "五",
+            "四",
+            "三",
+            "二",
+            "一"
+          ],
+          "formula_expression": null
+        },
+        {
+          "name": "单数",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "0",
+            "8",
+            "10",
+            "9"
+          ],
+          "formula_expression": null
+        },
+        {
+          "name": "订单状态",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [
+            "改期",
+            "友情拍",
+            "摄像",
+            "未定日期",
+            "待定",
+            "退单"
+          ],
+          "formula_expression": null
+        },
+        {
+          "name": "❤️合作商GB",
+          "type": 21,
+          "ui_type": "DuplexLink",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "下单|推荐",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "接单|对接",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "类别",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [
+            "婚礼",
+            "活动",
+            "领证.订婚",
+            "场布",
+            "亲子.孕宴",
+            "其它",
+            "婚纱.旅拍",
+            "赞助",
+            "视频"
+          ],
+          "formula_expression": null
+        },
+        {
+          "name": "品牌.机位",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "拍摄人员",
+          "type": 4,
+          "ui_type": "MultiSelect",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "￥订单时间￥",
+          "type": 5,
+          "ui_type": "DateTime",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "拍摄备注",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "区|县",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "💰成交价",
+          "type": 2,
+          "ui_type": "Number",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "🆘营业净额",
+          "type": 20,
+          "ui_type": "Formula",
+          "primary": false,
+          "options": [],
+          "formula_expression": "bitable::$table[$TABLE].$field[$FIELD]-bitable::$table[$TABLE].$field[$FIELD]-bitable::$table[$TABLE].$field[$FIELD]"
+        },
+        {
+          "name": "📝签约.费",
+          "type": 2,
+          "ui_type": "Number",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "定金",
+          "type": 2,
+          "ui_type": "Number",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "余款💰",
+          "type": 2,
+          "ui_type": "Number",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "付款备注",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "付款状态",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [
+            "己付定金",
+            "未付定金",
+            "已付全款",
+            "已付余款",
+            "友情赞助"
+          ],
+          "formula_expression": null
+        },
+        {
+          "name": "付款截图",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "交通费截图",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "💰交通费",
+          "type": 2,
+          "ui_type": "Number",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "📸主拍",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [
+            "差"
+          ],
+          "formula_expression": null
+        },
+        {
+          "name": "信息1",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "🆘主.费",
+          "type": 2,
+          "ui_type": "Number",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "费用状态1️⃣",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "副机",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [
+            "差"
+          ],
+          "formula_expression": null
+        },
+        {
+          "name": "信息2",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "🆘副.费",
+          "type": 2,
+          "ui_type": "Number",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "费用状态2️⃣",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "助理",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "信息3",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "附件及参考图",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "👰🤵新人信息",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "🆘产品费",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "合作伙伴",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "流程",
+          "type": 24,
+          "ui_type": "Stage",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "父记录",
+          "type": 18,
+          "ui_type": "SingleLink",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "最后修改时间",
+          "type": 1002,
+          "ui_type": "ModifiedTime",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        }
+      ]
+    },
+    {
+      "index": 2,
+      "name": "修图进度",
+      "role": "可降级",
+      "env": "PSH_TABLE_RETOUCH",
+      "usage": "交付队列：修图/相册进度、约定交付日、催片次数。",
+      "field_count": 25,
+      "fields": [
+        {
+          "name": "⏰档期",
+          "type": 5,
+          "ui_type": "DateTime",
+          "primary": true,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "❤️合作商GB",
+          "type": 21,
+          "ui_type": "DuplexLink",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "下单|推荐",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "接单/对接",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "类别",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [
+            "婚礼",
+            "活动",
+            "领证.订婚",
+            "其它",
+            "场布",
+            "亲子.孕宴",
+            "婚纱.旅拍",
+            "赞助",
+            "视频"
+          ],
+          "formula_expression": null
+        },
+        {
+          "name": "品牌.机位",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "拍摄人员",
+          "type": 4,
+          "ui_type": "MultiSelect",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "📸主拍",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [
+            "差"
+          ],
+          "formula_expression": null
+        },
+        {
+          "name": "副机",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [
+            "差"
+          ],
+          "formula_expression": null
+        },
+        {
+          "name": "满意度",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "💯到期时间",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "催片次数",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "🆘服务器",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [
+            "未开始",
+            "已传"
+          ],
+          "formula_expression": null
+        },
+        {
+          "name": "🆘A.B盘",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [
+            "未传",
+            "已传"
+          ],
+          "formula_expression": null
+        },
+        {
+          "name": "🆘百度云盘",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [
+            "未传"
+          ],
+          "formula_expression": null
+        },
+        {
+          "name": "💯修图进度",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "💯相册进度",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "交付方式",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "⏰最终完成时间",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "备注",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "父记录",
+          "type": 18,
+          "ui_type": "SingleLink",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "archived",
+          "type": 7,
+          "ui_type": "Checkbox",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "archived_at",
+          "type": 5,
+          "ui_type": "DateTime",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "最后修改时间",
+          "type": 1002,
+          "ui_type": "ModifiedTime",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "📅约定交付日",
+          "type": 5,
+          "ui_type": "DateTime",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        }
+      ]
+    },
+    {
+      "index": 3,
+      "name": "店长报告",
+      "role": "可降级",
+      "env": "PSH_TABLE_LEADS",
+      "usage": "咨询漏斗（历史咨询登记）。",
+      "field_count": 28,
+      "fields": [
+        {
+          "name": "填表日期",
+          "type": 5,
+          "ui_type": "DateTime",
+          "primary": true,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "填表人员",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "⏰咨询档期",
+          "type": 5,
+          "ui_type": "DateTime",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "咨询类别",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [
+            "婚礼",
+            "领证.订婚",
+            "活动",
+            "场布",
+            "写真.形象照",
+            "摄影培训",
+            "其它",
+            "婚纱.旅拍",
+            "亲子.孕宴",
+            "视频",
+            "淘宝",
+            "形象照"
+          ],
+          "formula_expression": null
+        },
+        {
+          "name": "咨询合作商",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [
+            "小红书",
+            "摄像",
+            "司仪",
+            "0"
+          ],
+          "formula_expression": null
+        },
+        {
+          "name": "咨询人",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "省",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "省（1）",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "市",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "市（1）",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "区|县",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "来源类别",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [
+            "婚庆",
+            "司仪",
+            "婚礼管家",
+            "公关",
+            "小红书",
+            "摄影",
+            "摄像",
+            "新人",
+            "婚纱店",
+            "化妆",
+            "其它",
+            "平台",
+            "朋友圈",
+            "伴娘",
+            "男装店",
+            "伴郎",
+            "微博",
+            "公众号",
+            "抖音"
+          ],
+          "formula_expression": null
+        },
+        {
+          "name": "咨询档位",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [
+            "首席.双机",
+            "团队.单机",
+            "创始人.单机",
+            "创始人.双机",
+            "总监.双机",
+            "创始人.三机",
+            "首席单机",
+            "未指定",
+            "总监单机",
+            "摄影+ 摄像",
+            "摄像"
+          ],
+          "formula_expression": null
+        },
+        {
+          "name": "发送客片",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "推荐客人",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [
+            "否",
+            "是"
+          ],
+          "formula_expression": null
+        },
+        {
+          "name": "流量",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [
+            "私域",
+            "公域",
+            "B端"
+          ],
+          "formula_expression": null
+        },
+        {
+          "name": "咨询状态",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [
+            "无档期",
+            "初次咨询",
+            "成交",
+            "主动跟进",
+            "放弃",
+            "要作品",
+            "要报价表",
+            "需跟进",
+            "无结果",
+            "未联系上"
+          ],
+          "formula_expression": null
+        },
+        {
+          "name": "沟通渠道",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [
+            "微信",
+            "小红书",
+            "到店",
+            "婚礼纪",
+            "微博",
+            "电话"
+          ],
+          "formula_expression": null
+        },
+        {
+          "name": "咨询|跟进|成交备注",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "推荐给",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "附件",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "拜访",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [
+            "未预约",
+            "已预约"
+          ],
+          "formula_expression": null
+        },
+        {
+          "name": "创建人",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "创建时间",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "修改人",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "修改时间",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "最后活动时间",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "列28",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        }
+      ]
+    },
+    {
+      "index": 4,
+      "name": "往来",
+      "role": "可降级",
+      "env": "PSH_TABLE_PARTNERS",
+      "usage": "合作商/渠道档案；用于 B 端 Top20。",
+      "field_count": 52,
+      "fields": [
+        {
+          "name": "❤️合作商",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": true,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "类型",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [
+            "摄影",
+            "婚庆",
+            "司仪",
+            "摄像",
+            "公关",
+            "其它",
+            "平台",
+            "化妆",
+            "婚礼管家"
+          ],
+          "formula_expression": null
+        },
+        {
+          "name": "信任度",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "😍总额😍",
+          "type": 2,
+          "ui_type": "Number",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "🚘总单数",
+          "type": 2,
+          "ui_type": "Number",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "🚘均价",
+          "type": 2,
+          "ui_type": "Number",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "💰25营业额",
+          "type": 2,
+          "ui_type": "Number",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "25单数",
+          "type": 2,
+          "ui_type": "Number",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "🆘25待收款",
+          "type": 2,
+          "ui_type": "Number",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "25均价",
+          "type": 2,
+          "ui_type": "Number",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "💰20营业额",
+          "type": 2,
+          "ui_type": "Number",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "20单数",
+          "type": 2,
+          "ui_type": "Number",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "顺序❤️",
+          "type": 2,
+          "ui_type": "Number",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "⏰时间",
+          "type": 5,
+          "ui_type": "DateTime",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "⏰往来时间",
+          "type": 5,
+          "ui_type": "DateTime",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "🎁交往方式",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [
+            "微信",
+            "电话",
+            "拜访"
+          ],
+          "formula_expression": null
+        },
+        {
+          "name": "🎁往来负责",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "🎁往来记录",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "🎁次数",
+          "type": 2,
+          "ui_type": "Number",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "💰成本",
+          "type": 2,
+          "ui_type": "Number",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "省",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "市",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "区|县",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "地址（定位）",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "地址备注×",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "老板",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "电话",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "核心成员",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "该公司订单来源",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "重要情况",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "总额",
+          "type": 2,
+          "ui_type": "Number",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "💰19营业额",
+          "type": 2,
+          "ui_type": "Number",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "19单数",
+          "type": 2,
+          "ui_type": "Number",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "19均价",
+          "type": 2,
+          "ui_type": "Number",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "💰18营业额",
+          "type": 2,
+          "ui_type": "Number",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "18单数",
+          "type": 2,
+          "ui_type": "Number",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "18均价",
+          "type": 2,
+          "ui_type": "Number",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "💰17营业额",
+          "type": 2,
+          "ui_type": "Number",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "17单数",
+          "type": 2,
+          "ui_type": "Number",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "17均价",
+          "type": 2,
+          "ui_type": "Number",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "💰16营业额",
+          "type": 2,
+          "ui_type": "Number",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "16单数",
+          "type": 2,
+          "ui_type": "Number",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "16均价",
+          "type": 2,
+          "ui_type": "Number",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "宣传平台",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "列46",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "2025年-拍摄统计表",
+          "type": 21,
+          "ui_type": "DuplexLink",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "后期进度表",
+          "type": 21,
+          "ui_type": "DuplexLink",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "archived_at",
+          "type": 5,
+          "ui_type": "DateTime",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "archived",
+          "type": 7,
+          "ui_type": "Checkbox",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "last_outcome_at",
+          "type": 5,
+          "ui_type": "DateTime",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "last_outcome",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [
+            "未回",
+            "询价",
+            "定金",
+            "成交",
+            "未记录"
+          ],
+          "formula_expression": null
+        },
+        {
+          "name": "最后修改时间",
+          "type": 1002,
+          "ui_type": "ModifiedTime",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        }
+      ]
+    },
+    {
+      "index": 5,
+      "name": "客资",
+      "role": "可降级",
+      "env": "PSH_TABLE_CUSTOMERS",
+      "usage": "客资页数据源，由使用者人工填写。",
+      "field_count": 24,
+      "fields": [
+        {
+          "name": "name",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": true,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "type",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [
+            "B",
+            "C"
+          ],
+          "formula_expression": null
+        },
+        {
+          "name": "contact",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [
+            "待联系",
+            "已联系"
+          ],
+          "formula_expression": null
+        },
+        {
+          "name": "summary",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "increment",
+          "type": 7,
+          "ui_type": "Checkbox",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "note",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "last_msg",
+          "type": 5,
+          "ui_type": "DateTime",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "days_silent",
+          "type": 2,
+          "ui_type": "Number",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "stage",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "priority",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "lead_id",
+          "type": 2,
+          "ui_type": "Number",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "username",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "updated_at",
+          "type": 5,
+          "ui_type": "DateTime",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "inquiry_count",
+          "type": 2,
+          "ui_type": "Number",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "dq_count",
+          "type": 2,
+          "ui_type": "Number",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "msg_count_90d",
+          "type": 2,
+          "ui_type": "Number",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "msg_count_30d",
+          "type": 2,
+          "ui_type": "Number",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "last_outcome_at",
+          "type": 5,
+          "ui_type": "DateTime",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "last_outcome",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [
+            "未回",
+            "询价",
+            "定金",
+            "成交",
+            "未记录"
+          ],
+          "formula_expression": null
+        },
+        {
+          "name": "archived_at",
+          "type": 5,
+          "ui_type": "DateTime",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "archived",
+          "type": 7,
+          "ui_type": "Checkbox",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "order_source",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [
+            "自己直客",
+            "合作商给单",
+            "老客户介绍"
+          ],
+          "formula_expression": null
+        },
+        {
+          "name": "source_channel",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [
+            "微信",
+            "小红书",
+            "抖音",
+            "点评",
+            "转介绍",
+            "电话",
+            "其他"
+          ],
+          "formula_expression": null
+        },
+        {
+          "name": "婚期",
+          "type": 5,
+          "ui_type": "DateTime",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        }
+      ]
+    },
+    {
+      "index": 6,
+      "name": "待办",
+      "role": "可降级",
+      "env": "PSH_TABLE_TODOS",
+      "usage": "AI 副驾待办四态（待办/稍后/已完成/忽略）读写。",
+      "field_count": 10,
+      "fields": [
+        {
+          "name": "title",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": true,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "status",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [
+            "待办",
+            "稍后",
+            "已完成",
+            "忽略"
+          ],
+          "formula_expression": null
+        },
+        {
+          "name": "source",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "source_id",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "due",
+          "type": 5,
+          "ui_type": "DateTime",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "note",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "created_at",
+          "type": 5,
+          "ui_type": "DateTime",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "done_at",
+          "type": 5,
+          "ui_type": "DateTime",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "priority",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [
+            "P1",
+            "P2",
+            "P3"
+          ],
+          "formula_expression": null
+        },
+        {
+          "name": "snooze_until",
+          "type": 5,
+          "ui_type": "DateTime",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        }
+      ]
+    },
+    {
+      "index": 7,
+      "name": "先疯队",
+      "role": "当前版本不读取",
+      "env": "（不读取）",
+      "usage": "团队/外聘摄影师档案；当前版本不读取。",
+      "field_count": 29,
+      "fields": [
+        {
+          "name": "艺名",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": true,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "编号",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "价格",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [
+            "400",
+            "800",
+            "1000",
+            "600",
+            "2000",
+            "1800",
+            "300",
+            "3000",
+            "1600",
+            "1500",
+            "1200",
+            "500",
+            "2500",
+            "200",
+            "700",
+            "0"
+          ],
+          "formula_expression": null
+        },
+        {
+          "name": "档位",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [
+            "其它"
+          ],
+          "formula_expression": null
+        },
+        {
+          "name": "🍄单数",
+          "type": 2,
+          "ui_type": "Number",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "评级",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [
+            "良好",
+            "优秀",
+            "一般"
+          ],
+          "formula_expression": null
+        },
+        {
+          "name": "工作服",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "姓名",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "电话",
+          "type": 2,
+          "ui_type": "Number",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "性别",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [
+            "男",
+            "女"
+          ],
+          "formula_expression": null
+        },
+        {
+          "name": "职位",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [
+            "签约",
+            "其它"
+          ],
+          "formula_expression": null
+        },
+        {
+          "name": "机位",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "拍摄类别",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [
+            "摄影",
+            "摄像"
+          ],
+          "formula_expression": null
+        },
+        {
+          "name": "品牌",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [
+            "其它"
+          ],
+          "formula_expression": null
+        },
+        {
+          "name": "型号",
+          "type": 4,
+          "ui_type": "MultiSelect",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "驾驶",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [
+            "会开车",
+            "不会开"
+          ],
+          "formula_expression": null
+        },
+        {
+          "name": "车况",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [
+            "有车",
+            "无车"
+          ],
+          "formula_expression": null
+        },
+        {
+          "name": "身份证号",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "紧急联系人号码",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "住址",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "合作价",
+          "type": 2,
+          "ui_type": "Number",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "作品图",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "备注",
+          "type": 4,
+          "ui_type": "MultiSelect",
+          "primary": false,
+          "options": [
+            "婚礼",
+            "活动"
+          ],
+          "formula_expression": null
+        },
+        {
+          "name": "负责人备注",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "创建人",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "创建时间",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "修改人",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "修改时间",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "最后活动时间",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        }
+      ]
+    },
+    {
+      "index": 8,
+      "name": "员工名录",
+      "role": "当前版本不读取",
+      "env": "（不读取）",
+      "usage": "员工个人档案；当前版本不读取。",
+      "field_count": 34,
+      "fields": [
+        {
+          "name": "艺名",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": true,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "姓名",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "联系方式",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "性别",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [
+            "女",
+            "男"
+          ],
+          "formula_expression": null
+        },
+        {
+          "name": "入职日期",
+          "type": 5,
+          "ui_type": "DateTime",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "部门",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "职位",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "特殊才能",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "选一下嘛",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "离职时间",
+          "type": 5,
+          "ui_type": "DateTime",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "在职月数",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "学历",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "毕业学校",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "毕业时间",
+          "type": 5,
+          "ui_type": "DateTime",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "专业",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [
+            "摄影"
+          ],
+          "formula_expression": null
+        },
+        {
+          "name": "生日",
+          "type": 5,
+          "ui_type": "DateTime",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "星座",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "户口所在地",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "户口性质",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "民族",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "身份证",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "身份证号",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "学位证",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "个人照片",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "护照号",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "社保号",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "血型",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "紧急联系人",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "备注",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "创建人",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "创建时间",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "修改人",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "修改时间",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "最后活动时间",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        }
+      ]
+    },
+    {
+      "index": 9,
+      "name": "周报",
+      "role": "当前版本不读取",
+      "env": "（不读取）",
+      "usage": "周报数据归档；当前版本不读取。",
+      "field_count": 11,
+      "fields": [
+        {
+          "name": "week",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": true,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "range_start",
+          "type": 5,
+          "ui_type": "DateTime",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "range_end",
+          "type": 5,
+          "ui_type": "DateTime",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "new_leads",
+          "type": 2,
+          "ui_type": "Number",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "order_events",
+          "type": 2,
+          "ui_type": "Number",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "pending",
+          "type": 2,
+          "ui_type": "Number",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "new_lead_list",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "order_list",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "summary",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "updated_at",
+          "type": 5,
+          "ui_type": "DateTime",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "source",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        }
+      ]
+    },
+    {
+      "index": 10,
+      "name": "对账",
+      "role": "当前版本不读取",
+      "env": "（不读取）",
+      "usage": "往来款项对账记录；当前版本不读取。",
+      "field_count": 7,
+      "fields": [
+        {
+          "name": "对方",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": true,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "方向",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [
+            "应付（我欠他）",
+            "应收（他欠我）"
+          ],
+          "formula_expression": null
+        },
+        {
+          "name": "金额",
+          "type": 2,
+          "ui_type": "Number",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "状态",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [
+            "待对账",
+            "已核清"
+          ],
+          "formula_expression": null
+        },
+        {
+          "name": "依据",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "备注",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "更新于",
+          "type": 5,
+          "ui_type": "DateTime",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        }
+      ]
+    },
+    {
+      "index": 11,
+      "name": "肖像授权登记",
+      "role": "当前版本不读取",
+      "env": "（不读取）",
+      "usage": "客片肖像授权登记；当前版本不读取。",
+      "field_count": 9,
+      "fields": [
+        {
+          "name": "主体姓名",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": true,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "关联拍摄",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "用途",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "授权状态",
+          "type": 3,
+          "ui_type": "SingleSelect",
+          "primary": false,
+          "options": [
+            "已授权",
+            "未授权",
+            "已撤回"
+          ],
+          "formula_expression": null
+        },
+        {
+          "name": "授权时间",
+          "type": 5,
+          "ui_type": "DateTime",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "证据",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "撤回时间",
+          "type": 5,
+          "ui_type": "DateTime",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "渠道",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        },
+        {
+          "name": "备注",
+          "type": 1,
+          "ui_type": "Text",
+          "primary": false,
+          "options": [],
+          "formula_expression": null
+        }
+      ]
+    }
+  ]
+}
