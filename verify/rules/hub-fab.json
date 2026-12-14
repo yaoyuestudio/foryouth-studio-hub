@@ -1,0 +1,88 @@
+{
+  "name": "hub-fab",
+  "note": "AI 光球（48px · Agent · 可拖动）：文字与星芒同色（星 16px）、背部光晕外径 ≤76px、hover/active 底部异色弧光（160ms）、对比度 ≥4.5、点击开抽屉、不压关闭键",
+  "url": "/console.html?workbench=1",
+  "viewport": [
+    1440,
+    1000
+  ],
+  "ready": "window.__PSH__ && document.querySelector('#aiFab')",
+  "settle": 600,
+  "tolerance": 1,
+  "targets": [
+    {
+      "id": "ai-fab",
+      "selector": "#aiFab",
+      "count": false,
+      "rect": [
+        "width",
+        "height",
+        "right",
+        "bottom"
+      ],
+      "style": [
+        "position",
+        "display",
+        "zIndex",
+        "borderRadius"
+      ]
+    }
+  ],
+  "invariants": [
+    {
+      "id": "fab-size",
+      "desc": "圆形主体 46–50px（当前 48；2026-12-11 主理人要求缩小 1/3，仍 ≥44 热区）",
+      "js": "(() => { const r = document.querySelector('#aiFab').getBoundingClientRect(); return r.width >= 46 && r.width <= 50 && Math.abs(r.width - r.height) <= 1 })()"
+    },
+    {
+      "id": "fab-anchor",
+      "desc": "固定右下角：right/bottom 各 22px，完整在视口内",
+      "js": "(() => { const r = document.querySelector('#aiFab').getBoundingClientRect(); const gapR = innerWidth - r.right, gapB = innerHeight - r.bottom; return r.left >= 0 && r.top >= 0 && gapR >= 20 && gapR <= 24 && gapB >= 20 && gapB <= 24 })()"
+    },
+    {
+      "id": "fab-z",
+      "desc": "z-index ≥ 92（高于 modal/toast 80、palette 70、drawer/cdHost 60）",
+      "js": "parseInt(getComputedStyle(document.querySelector('#aiFab')).zIndex, 10) >= 92"
+    },
+    {
+      "id": "fab-visible-workbench",
+      "desc": "工作台可见且命中测试落在按钮上（没被顶栏/抽屉/面板盖住）",
+      "js": "(() => { const fab = document.querySelector('#aiFab'); const cs = getComputedStyle(fab); const r = fab.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width/2, r.top + r.height/2); return cs.display !== 'none' && cs.visibility === 'visible' && Number(cs.opacity) > 0.5 && !!(hit && fab.contains(hit)) })()"
+    },
+    {
+      "id": "fab-label",
+      "desc": "浮球可见文字「Agent」（抽屉标题仍 AI 副驾），字号 ≥8px，深墨落在亮镜片上",
+      "js": "(() => { const el = document.querySelector('#aiFab .ai-fab-label'); if (!el) return false; const cs = getComputedStyle(el); const r = el.getBoundingClientRect(); const m = cs.color.match(/[\\d.]+/g); if (!m) return false; const lin = (v) => { v = Number(v)/255; return v <= 0.04045 ? v/12.92 : Math.pow((v+0.055)/1.055, 2.4) }; const L = 0.2126*lin(m[0]) + 0.7152*lin(m[1]) + 0.0722*lin(m[2]); return el.textContent.trim() === 'Agent' && r.width > 18 && r.height > 8 && parseFloat(cs.fontSize) >= 8 && L < 0.2 })()"
+    },
+    {
+      "id": "fab-click-opens-ai",
+      "desc": "点击走 [data-open-ai] 文档委托，打开与顶栏 #aiBtn 同一个「AI 副驾」抽屉（标题前缀 AI 副驾、内容非空）",
+      "js": "(() => { const fab = document.querySelector('#aiFab'); const drawer = document.querySelector('#drawer'); const body = document.querySelector('#drawerBody'); fab.click(); const title = document.querySelector('#drawerTitle').textContent.trim(); const ok = drawer.classList.contains('open') && title.startsWith('AI 副驾') && body.textContent.trim().length > 20; document.querySelector('#drawerClose').click(); return ok })()"
+    },
+    {
+      "id": "fab-no-overlap",
+      "desc": "打开抽屉后不压右上角关闭键，右边缘留 ≥12px 不压滚动条",
+      "js": "(() => { const st = document.createElement('style'); st.textContent = '#drawer{transition:none!important}'; document.head.appendChild(st); const fab = document.querySelector('#aiFab'); fab.click(); const fr = fab.getBoundingClientRect(); const cr = document.querySelector('#drawerClose').getBoundingClientRect(); const overlap = !(fr.right <= cr.left || fr.left >= cr.right || fr.bottom <= cr.top || fr.top >= cr.bottom); const scrollbarGap = innerWidth - fr.right; document.querySelector('#drawerClose').click(); st.remove(); return !overlap && scrollbarGap >= 12 })()"
+    },
+    {
+      "id": "fab-contrast-4themes",
+      "desc": "paper/sand/mist/cyber 四主题下深墨文字 vs 亮镜片对比度均 ≥4.5（白色镜片 α=0.82 叠纯黑取最暗下界）",
+      "js": "(() => { const lab = document.querySelector('#aiFab .ai-fab-label'); const core = document.querySelector('#aiFab .ai-fab-core'); const root = document.documentElement; const prev = root.dataset.theme; const lin = (v) => { v = v/255; return v <= 0.04045 ? v/12.92 : Math.pow((v+0.055)/1.055, 2.4) }; const lum = (c) => 0.2126*lin(c[0]) + 0.7152*lin(c[1]) + 0.0722*lin(c[2]); const ratio = (a, b) => { const hi = Math.max(a, b), lo = Math.min(a, b); return (hi + 0.05) / (lo + 0.05) }; const out = {}; for (const th of ['paper', 'sand', 'mist', 'cyber']) { root.dataset.theme = th; const fm = getComputedStyle(lab).color.match(/[\\d.]+/g).map(Number); const bm = getComputedStyle(core).backgroundColor.match(/[\\d.]+/g).map(Number); const alpha = bm.length > 3 ? bm[3] : 1; const bg = [255*alpha, 255*alpha, 255*alpha]; out[th] = Math.round(ratio(lum(fm), lum(bg)) * 100) / 100 } root.dataset.theme = prev; window.__fabContrast = out; return Object.values(out).every((v) => v >= 4.5) })()"
+    },
+    {
+      "id": "fab-star-unified",
+      "desc": "Agent 文字与星芒同一 computed 颜色、星芒 15–17px（1.2–1.35×）",
+      "js": "(() => { const st=document.querySelector('#aiFab .ai-fab-star'), lb=document.querySelector('#aiFab .ai-fab-label'); if(!st||!lb) return false; const sc=getComputedStyle(st).color, lc=getComputedStyle(lb).color; const cw=parseFloat(getComputedStyle(st).width), ch=parseFloat(getComputedStyle(st).height); const r=st.getBoundingClientRect(); return sc===lc && cw>=15 && cw<=17 && Math.abs(cw-ch)<=0.5 && r.width>=15 && r.width<=19 })()"
+    },
+    {
+      "id": "fab-glow-shrunk",
+      "desc": "背部光晕外径 66–76px（原 82px，缩小 ≥25%）",
+      "js": "(() => { const f=document.getElementById('aiFab'); const a=getComputedStyle(f,'::after'); const w=parseFloat(a.width), h=parseFloat(a.height); return w>=66 && w<=76 && h>=66 && h<=76 })()"
+    },
+    {
+      "id": "fab-bottom-glow",
+      "desc": "hover/active 底部细弧光带：mask 下缘 1.5px 环 + clip-path 只留下半 + 横向 linear-gradient，默认 opacity 0、过渡 120–200ms；无大块 radial blob",
+      "js": "(() => { const f=document.getElementById('aiFab'); const core=f.querySelector('.ai-fab-core'); const a=getComputedStyle(core,'::after'); const dur=parseFloat(a.transitionDuration)||0; const bg=a.backgroundImage; if(dur<0.12||dur>0.2) return false; if(parseFloat(a.opacity)!==0) return false; if(bg.indexOf('linear-gradient(to right')<0) return false; if(bg.indexOf('radial-gradient')>=0) return false; if(a.padding!=='1.5px') return false; if(String(a.maskComposite).indexOf('exclude')<0) return false; if(String(a.clipPath).indexOf('inset(52%')<0) return false; let hoverRule=false, activeRule=false; for (const ss of document.styleSheets) { try { for (const r of ss.cssRules) { if(!r.selectorText) continue; if(/\\.ai-fab:hover \\.ai-fab-core::after/.test(r.selectorText)) hoverRule=true; if(/\\.ai-fab:active \\.ai-fab-core::after/.test(r.selectorText)) activeRule=true } } catch(e){} } return hoverRule && activeRule })()"
+    }
+  ]
+}

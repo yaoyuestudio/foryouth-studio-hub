@@ -1,0 +1,28 @@
+{
+  "name": "hub-glass-controls",
+  "generatedAt": "2026-12-10T17:12:04.766Z",
+  "url": "http://127.0.0.1:18805/console.html?workbench=1",
+  "viewport": [
+    1440,
+    1000
+  ],
+  "note": "玻璃主题控件方向光（上/下亮、左右暗）+ hover 只亮上下（还原静止底）+ 大面左右真暗/暗带 + .p0 环；非玻璃主题 0 变化",
+  "targets": {
+    "search": {
+      "selector": ".search",
+      "count": 1,
+      "rect": {
+        "x": 787.5,
+        "y": 16,
+        "width": 252,
+        "height": 30,
+        "right": 1039.5,
+        "bottom": 46
+      },
+      "style": {
+        "backgroundColor": "color(srgb 0.109804 0.113725 0.14902 / 0.533647)",
+        "boxShadow": "rgba(255, 255, 255, 0.26) 0px 1.5px 0px 0px inset, rgba(255, 255, 255, 0.18) 0px -1.5px 0px 0px inset, rgba(0, 0, 0, 0.16) 1.5px 0px 0px 0px inset, rgba(0, 0, 0, 0.16) -1.5px 0px 0px 0px inset"
+      }
+    }
+  }
+}

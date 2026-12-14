@@ -1,0 +1,40 @@
+{
+  "name": "hub-borders",
+  "note": "工作台去边框线（订单表页）：表格 th/td 无 border、斑马纹生效、表头有底色、结构面 border-width=0、focus-visible 保留",
+  "url": "/console.html?view=orders&workbench=1",
+  "viewport": [
+    1440,
+    1000
+  ],
+  "ready": "window.__PSH__ && document.querySelector('table.psh')",
+  "settle": 800,
+  "tolerance": 1,
+  "targets": [],
+  "invariants": [
+    {
+      "id": "table-no-borders",
+      "desc": "表格 th/td computed border-width 全为 0",
+      "js": "(() => ['table.psh th','table.psh td'].every((s) => { const el=document.querySelector(s); if(!el) return false; const c=getComputedStyle(el); return ['borderTopWidth','borderRightWidth','borderBottomWidth','borderLeftWidth'].every((k)=>parseFloat(c[k])===0) }))()"
+    },
+    {
+      "id": "table-zebra",
+      "desc": "偶数行有斑马纹底色（非 transparent）",
+      "js": "(() => { const tr = document.querySelector('table.psh tbody tr:nth-child(even)'); if(!tr) return false; const td = tr.querySelector('td'); if(!td) return false; const bg = getComputedStyle(td).backgroundColor; return !!bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent' })()"
+    },
+    {
+      "id": "table-head-bg",
+      "desc": "表头有独立底色（非 transparent）",
+      "js": "(() => { const th = document.querySelector('table.psh th'); if(!th) return false; const bg = getComputedStyle(th).backgroundColor; return !!bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent' })()"
+    },
+    {
+      "id": "structural-no-borders",
+      "desc": "结构面（卡片/面板/清单/输入/按钮/动作组）border-width=0",
+      "js": "(() => { const sel=['.topbar','.side','.panel','.card','.stat-box','.list-row','.d-note','.table-wrap','.toolbar input','.toolbar select','.btn','.icon-btn','#actInline','#actInline .act-btn']; return sel.every((s) => { const el=document.querySelector(s); if(!el) return true; const c=getComputedStyle(el); return ['borderTopWidth','borderRightWidth','borderBottomWidth','borderLeftWidth'].every((k)=>parseFloat(c[k])===0) }) })()"
+    },
+    {
+      "id": "focus-kept",
+      "desc": "focus-visible 功能态仍保留",
+      "js": "(() => { let n = 0; for (const ss of document.styleSheets) { try { for (const r of ss.cssRules) { if (r.selectorText && /focus-visible/.test(r.selectorText)) n++ } } catch (e) {} } return n >= 3 })()"
+    }
+  ]
+}

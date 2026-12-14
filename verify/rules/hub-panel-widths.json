@@ -1,0 +1,62 @@
+{
+  "name": "hub-panel-widths",
+  "note": "工作台面板内容化：宽度=min(80%,页型上限) 且居中、默认高度 ≤80vh、单面板；左栏 8 组 24 项按内容分层（组间留白>项间、长标签 title/省略号）",
+  "url": "/console.html?workbench=1",
+  "viewport": [
+    1440,
+    1000
+  ],
+  "ready": "window.__PSH__ && document.querySelector('#deck .panel')",
+  "settle": 900,
+  "tolerance": 1,
+  "targets": [
+    {
+      "id": "panel",
+      "selector": "#deck .panel",
+      "count": false,
+      "rect": [
+        "x",
+        "y",
+        "width",
+        "height",
+        "right"
+      ],
+      "style": [
+        "width",
+        "maxHeight"
+      ]
+    }
+  ],
+  "invariants": [
+    {
+      "id": "panel-80-cap",
+      "desc": "面板宽度 ≤ deck 的 80% 且不贴满，也不贴左（居中）",
+      "js": "(() => { const d=document.getElementById('deck'), p=document.querySelector('#deck .panel'); const dr=d.getBoundingClientRect(), pr=p.getBoundingClientRect(); return pr.width <= d.clientWidth*0.8+2 && pr.width < d.clientWidth-40 && pr.left-dr.left >= 8 && dr.right-pr.right >= 8 })()"
+    },
+    {
+      "id": "panel-per-page",
+      "desc": "页面按内容分档：宽表页 > 常规页（today 980）> 设置页（820），都 ≤80%",
+      "js": "(() => { const st=document.createElement('style'); st.textContent='#deck .panel{transition:none!important}'; document.head.appendChild(st); const d=document.getElementById('deck'); const w=(k)=>{window.__PSH__.openPanel(k); const p=document.querySelector('#deck .panel'); return p?p.getBoundingClientRect().width:0}; const today=w('today/now'), orders=w('L:orders'), settings=w('more/settings'); w('today/now'); st.remove(); const cap=d.clientWidth*0.8+2; return orders>today+2 && settings<today-60 && today<=cap && orders<=cap && settings<=cap })()"
+    },
+    {
+      "id": "panel-height-content",
+      "desc": "默认面板高度 ≤80vh（内容化，不拉满整窗）",
+      "js": "(() => { const p=document.querySelector('#deck .panel'); const c=getComputedStyle(p); const mh=parseFloat(c.maxHeight); return mh>0 && mh <= innerHeight*0.8+2 && p.getBoundingClientRect().height <= mh+2 })()"
+    },
+    {
+      "id": "single-panel",
+      "desc": "同一时间仍只有 1 个面板",
+      "js": "document.querySelectorAll('#deck .panel').length === 1 && window.__PSH__.getState().PANELS.length === 1"
+    },
+    {
+      "id": "sidebar-reflow",
+      "desc": "左栏 8 组 24 项；组间留白明显大于组内项间；每项有完整 title（长标签省略号可查）",
+      "js": "(() => { const groups=Array.from(document.querySelectorAll('#side .nav-g')); const items=Array.from(document.querySelectorAll('#side .nav-l')); if(groups.length!==8||items.length!==24) return false; if(items.some((e)=>!e.getAttribute('title'))) return false; const groupGap=(()=>{const a=[];for(let i=1;i<groups.length;i++){a.push(groups[i].getBoundingClientRect().top-groups[i-1].getBoundingClientRect().bottom)}return a.length?Math.min(...a):0})(); let itemGap=0; groups.forEach((g)=>{const its=Array.from(g.querySelectorAll('.nav-l')); for(let i=1;i<its.length;i++){ const gap=its[i].getBoundingClientRect().top-its[i-1].getBoundingClientRect().bottom; itemGap=Math.max(itemGap,gap) }}); return groupGap >= Math.max(6, itemGap + 4) })()"
+    },
+    {
+      "id": "no-h-overflow",
+      "desc": "1440 视口无横向溢出",
+      "js": "document.documentElement.scrollWidth <= innerWidth + 1"
+    }
+  ]
+}

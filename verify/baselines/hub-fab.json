@@ -1,0 +1,30 @@
+{
+  "name": "hub-fab",
+  "generatedAt": "2026-12-10T16:31:52.709Z",
+  "url": "http://127.0.0.1:18805/console.html?workbench=1",
+  "viewport": [
+    1440,
+    1000
+  ],
+  "note": "AI 副驾固定悬浮能量球（Siri 式 · 工作台）：72×72、右下 22px、z-index 92、点击走 data-open-ai 打开同一抽屉、不压抽屉关闭键与滚动条、四主题深墨文字对比 ≥4.5",
+  "targets": {
+    "ai-fab": {
+      "selector": "#aiFab",
+      "count": 1,
+      "rect": {
+        "x": 1370,
+        "y": 930,
+        "width": 48,
+        "height": 48,
+        "right": 1418,
+        "bottom": 978
+      },
+      "style": {
+        "position": "fixed",
+        "display": "grid",
+        "zIndex": "92",
+        "borderRadius": "50%"
+      }
+    }
+  }
+}

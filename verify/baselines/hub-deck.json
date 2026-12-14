@@ -1,0 +1,60 @@
+{
+  "name": "hub-deck",
+  "generatedAt": "2026-12-10T10:19:08.376Z",
+  "url": "http://127.0.0.1:18801/console.html?deck=1",
+  "viewport": [
+    1440,
+    1000
+  ],
+  "note": "三维驾驶舱（iframe 内）：节点尺寸、顶栏高度、Aa 按钮尺寸、内部无横向溢出",
+  "targets": {
+    "node": {
+      "selector": ".node",
+      "count": 6,
+      "rect": {
+        "x": 1034.8,
+        "y": 548,
+        "width": 123.3,
+        "height": 91.8,
+        "right": 1158.1,
+        "bottom": 639.8
+      },
+      "style": {
+        "width": "109.797px",
+        "height": "81.7969px"
+      }
+    },
+    "topbar": {
+      "selector": ".topbar",
+      "count": 1,
+      "rect": {
+        "x": 0,
+        "y": 0,
+        "width": 1440,
+        "height": 58,
+        "right": 1440,
+        "bottom": 58
+      },
+      "style": {
+        "height": "58px"
+      }
+    },
+    "type-btn": {
+      "selector": ".type-btn",
+      "count": 1,
+      "rect": {
+        "x": 1133,
+        "y": 15,
+        "width": 33.1,
+        "height": 27,
+        "right": 1166.1,
+        "bottom": 42
+      },
+      "style": {
+        "fontSize": "10px",
+        "fontWeight": "600",
+        "height": "27px"
+      }
+    }
+  }
+}

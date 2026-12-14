@@ -1,0 +1,74 @@
+{
+  "name": "hub-glass-fab",
+  "note": "工作台玻璃边光（上下亮/左右暗，mask 边带 + to-right 渐变，非玻璃不变）+ AI 光球水滴晃动（按 1.085,.905 / 松手 560ms linear 两次过冲 / origin 50% 88% / 核心已摘 backdrop-filter / reduced-motion 全关）",
+  "url": "/console.html?workbench=1",
+  "viewport": [
+    1440,
+    1000
+  ],
+  "setup": "document.querySelector('#themeDots .theme-dot[data-theme-choice=\"glass-night\"]').click()",
+  "ready": "window.__PSH__ && document.querySelector('#deck .panel')",
+  "settle": 800,
+  "tolerance": 1,
+  "targets": [
+    {
+      "id": "panel",
+      "selector": "#deck .panel",
+      "count": false,
+      "rect": [
+        "width",
+        "height"
+      ],
+      "style": [
+        "position"
+      ]
+    }
+  ],
+  "invariants": [
+    {
+      "id": "glass-rim-panel",
+      "desc": "玻璃主题面板有 2px mask 边光环（横向 linear-gradient + mask-composite:exclude）",
+      "js": "(() => { const p=document.querySelector('#deck .panel'); const a=getComputedStyle(p,'::after'); return a.content!=='none' && a.padding==='2px' && a.backgroundImage.indexOf('linear-gradient(to right')>=0 && String(a.maskComposite).indexOf('exclude')>=0 })()"
+    },
+    {
+      "id": "rim-directional",
+      "desc": "横向渐变左右端 alpha ≤.12、中间峰值 ≥.55（左右暗/中间亮，上下同一渐变）",
+      "js": "(() => { const p=document.querySelector('#deck .panel'); const bg=getComputedStyle(p,'::after').backgroundImage; const alphas=(bg.match(/rgba?\\([^)]*\\)/g)||[]).map((s)=>{const m=s.match(/[\\d.]+/g).map(Number); return m.length>3?m[3]:1}); if(alphas.length<4) return false; const side=Math.max(alphas[0], alphas[alphas.length-1]); const mid=Math.max(...alphas); return side<=0.12 && mid>=0.55 && mid>side*4 })()"
+    },
+    {
+      "id": "glass-rim-topbar",
+      "desc": "顶栏也有同款上下边光（用 ::before，避开去线补丁占用的 ::after）",
+      "js": "(() => { const a=getComputedStyle(document.querySelector('.topbar'),'::before'); return a.content!=='none' && a.backgroundImage.indexOf('linear-gradient(to right')>=0 })()"
+    },
+    {
+      "id": "glass-rim-card",
+      "desc": "卡片/模块卡也有边光环",
+      "js": "(() => { const c=document.querySelector('#app .card'); if(!c) return false; const a=getComputedStyle(c,'::after'); return a.content!=='none' && a.backgroundImage.indexOf('linear-gradient(to right')>=0 })()"
+    },
+    {
+      "id": "non-glass-unchanged",
+      "desc": "非玻璃主题（paper）不出现边光环",
+      "js": "(() => { const root=document.documentElement; const prev=root.dataset.theme; root.dataset.theme='paper'; const p=document.querySelector('#deck .panel'); const a=getComputedStyle(p,'::after'); const ok=(a.content==='none' || a.backgroundImage==='none'); root.dataset.theme=prev; return ok })()"
+    },
+    {
+      "id": "fab-backdrop-removed",
+      "desc": "光球镜片已摘 backdrop-filter（D-B01 硬前置）",
+      "js": "getComputedStyle(document.querySelector('#aiFab .ai-fab-core')).backdropFilter === 'none'"
+    },
+    {
+      "id": "fab-wobble-css",
+      "desc": "按下 scale(1.085,.905) 110ms、松手 linear() 560ms 两次过冲、origin 50% 88%",
+      "js": "(() => { let activeRule=false, linearRule=false, originRule=false; for (const ss of document.styleSheets) { let rules=[]; try { rules=Array.from(ss.cssRules) } catch(e){ continue } for (const r of rules) { if(!r.selectorText && !r.cssRules) continue; if(r.selectorText){ if(/\\.ai-fab:active$/.test(r.selectorText) && r.style && r.style.transform.indexOf('1.085')>=0 && r.style.transform.indexOf('0.905')>=0) activeRule=true; if(r.selectorText==='.ai-fab' ){ if(r.style && r.style.transformOrigin.indexOf('50% 88%')>=0) originRule=true; if(r.style && String(r.style.transition||r.style.transitionProperty||'').indexOf('linear(')>=0) linearRule=true } } if(r.cssRules){ try { for(const q of r.cssRules){ if(q.selectorText && /\\.ai-fab/.test(q.selectorText) && q.style && (String(q.style.transition||'').indexOf('linear(')>=0 || String(q.style.transitionProperty||'').indexOf('linear(')>=0)) linearRule=true } } catch(e){} } } } return activeRule && linearRule && originRule })()"
+    },
+    {
+      "id": "fab-origin-computed",
+      "desc": "光球 transform-origin 底部锚定（48px 球 ≈ 24px 42.24px）",
+      "js": "(() => { const o=getComputedStyle(document.getElementById('aiFab')).transformOrigin; return o==='24px 42.24px' || o==='50% 88%' })()"
+    },
+    {
+      "id": "reduced-motion-off",
+      "desc": "prefers-reduced-motion 规则存在：光球 transition 全关、active 不缩放",
+      "js": "(() => { let hit=false; for (const ss of document.styleSheets) { let rules=[]; try { rules=Array.from(ss.cssRules) } catch(e){ continue } for (const r of rules) { if(r.media && String(r.media.mediaText).indexOf('prefers-reduced-motion')>=0 && r.cssRules) { try { for (const q of r.cssRules) { if(q.selectorText && String(q.selectorText).indexOf('.ai-fab')>=0 && q.style && (String(q.style.transition||'').indexOf('none')>=0 || String(q.style.transform||'').length>0)) hit=true } } catch(e){} } } } return hit })()"
+    }
+  ]
+}

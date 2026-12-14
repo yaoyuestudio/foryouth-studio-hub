@@ -1,0 +1,2428 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>SPACE OS · 创作中枢（Qoder 驾驶舱）</title>
+<script>
+/* Qoder 接入：宿主（驾驶舱 deck）注入的真实快照视图模型。
+   独立打开时保持 null —— 外壳仍是「零业务数字 + NOT CONNECTED」的独立成品。 */
+window.__QODER_BOOT__ = /*__QODER_BOOT__*/null;
+</script>
+<!--
+==========================================================
+  创作中枢 3D 外壳 —— 独立交付，未接入任何数据源
+----------------------------------------------------------
+  几何：纯 CSS 3D transform + 渐变，无 WebGL / 无 canvas / 无模糊滤镜
+    .world  perspective 1500px，rotateX(--rx) rotateY(--ry)
+    --ry 水平无限 360°；--rx 俯仰 ±78°；环半径 R = 345px
+    五节点方位角 base = -36° + i×72°
+  节点三件套（相对豆包 creation-os-3d 的唯一改动：去掉棱柱面板）
+    .ped   圆形玻璃底座：rotateX(90°) 躺平在环平面，三层圆盘叠出台厚
+    .bill  图标：反旋转 billboard 正对镜头，底边落在台面上（倒影做过一次，几何不成立已删）
+    .chipw 标签牌：编号 + 中文名，放在浮雕正上方（v0.6 起，不再压在底座下方）
+  数据纪律：外壳不写死任何业务数字。
+    状态灯默认 NOT CONNECTED；数字徽章只有接入方调用
+    CreationOS.setNode(i,{metric}) 之后才出现。
+==========================================================
+-->
+<style>
+  *{ margin:0; padding:0; box-sizing:border-box; }
+  :root{
+    --R:345px;
+    --ico:90px;   /* 2026-12-10 主理人：Qoder 下浮雕+底座整体缩到 2/3（136→90）；只缩节点，不碰基座环形 */
+    /* 标签牌 = 手动形态节点面板同款：164×106 × --qu（.96 ≈ 手动 1440 实测 u=.962） */
+    --qu:.96;
+    --zoom:1;   /* 整个驾驶舱缩放 80–130%（右下角控制） */
+    --qCardW:calc(164px * var(--qu));
+    --qCardH:calc(106px * var(--qu));
+    --ped:164px;
+    --pedH:15px;
+    --billY:calc(var(--ico) / -2);
+    --chipY:calc(var(--billY) - var(--ico) / 2 - 44px);
+    --coreR:118px;
+    --beamGap:24px;
+    /* 中心 $ 的几何全是它的字号的函数：改 --dollarFs，落位、标语、流光终点自动跟 */
+    --dollarFs:186px;
+    --dollarFw:800;
+    --slogFs:13px;
+    --coreEdge:calc(var(--dollarFs) * .3118);   /* 墨迹半宽 51.8 + 余量，按 186px 标定 */
+    --coreLift:calc(var(--dollarFs) * .4801 - 34.3px); /* 让墨迹底始终落在台阶面下方 34.3px */
+    --flowY:0px;
+    --capX:calc(var(--dollarFs) * .3226);
+    /* 2026-12-10 主理人：两句标语间距整体缩 4 个字（每侧内收 2 个字） */
+    --slogX:calc(var(--dollarFs) * .602 - var(--slogFs) * 2);
+    --len:calc(var(--R) - var(--beamGap) - var(--coreEdge));
+    --cyan:#7ee8ff;
+    --blue:#4aa8ff;
+    --violet:#9a86ff;
+    --gold:#f5cd7c;
+    --rose:#ff9ab0;
+    --ink:#e9f6ff;
+    --dim:rgba(196,222,242,.52);
+    --rx:-45deg;   /* 2026-12-11 主理人：默认坡度改 45°（俯视；内部坐标系为 -45）*/
+    --ry:0deg;
+    --rz:-3deg;    /* 侧倾 -3°（左右极值弦斜率 -3.0°，读数不确定度 ±1.3°）*/
+  }
+  html,body{ height:100%; }
+  body{
+    background:
+      radial-gradient(1100px 720px at 50% 46%, rgba(30,86,170,.30), rgba(4,8,16,0) 68%),
+      radial-gradient(700px 460px at 18% 88%, rgba(80,60,190,.12), rgba(0,0,0,0) 70%),
+      radial-gradient(700px 460px at 84% 84%, rgba(0,170,255,.10), rgba(0,0,0,0) 70%),
+      #04060c;
+    color:var(--ink);
+    font-family:"PingFang SC","HarmonyOS Sans SC",-apple-system,"Helvetica Neue",Arial,sans-serif;
+    overflow:hidden; -webkit-font-smoothing:antialiased;
+    /* 拖拽旋转 = 橡皮筋选中文本和图片，会糊出一片淡蓝方块（v0.6 修） */
+    -webkit-user-select:none; -moz-user-select:none; user-select:none;
+  }
+  /* 星尘 + 网格：纯静态多层背景，运行时零开销 */
+  body::before{
+    content:""; position:fixed; inset:0; pointer-events:none; z-index:0;
+    background-image:
+      radial-gradient(1.5px 1.5px at 12% 22%, rgba(180,225,255,.55), transparent 100%),
+      radial-gradient(1.5px 1.5px at 26% 74%, rgba(180,225,255,.35), transparent 100%),
+      radial-gradient(2px 2px at 38% 14%, rgba(255,240,210,.45), transparent 100%),
+      radial-gradient(1.5px 1.5px at 63% 9%, rgba(180,225,255,.40), transparent 100%),
+      radial-gradient(1.5px 1.5px at 78% 32%, rgba(180,225,255,.30), transparent 100%),
+      radial-gradient(2px 2px at 88% 68%, rgba(255,240,210,.35), transparent 100%),
+      radial-gradient(1.5px 1.5px at 71% 88%, rgba(180,225,255,.30), transparent 100%),
+      radial-gradient(1.5px 1.5px at 19% 47%, rgba(180,225,255,.25), transparent 100%),
+      radial-gradient(1px 1px at 46% 52%, rgba(255,255,255,.25), transparent 100%),
+      radial-gradient(1px 1px at 55% 70%, rgba(255,255,255,.20), transparent 100%),
+      linear-gradient(rgba(90,150,220,.045) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(90,150,220,.045) 1px, transparent 1px);
+    background-size:auto,auto,auto,auto,auto,auto,auto,auto,auto,auto,72px 72px,72px 72px;
+    -webkit-mask-image:radial-gradient(62% 58% at 50% 50%, #000 22%, transparent 80%);
+            mask-image:radial-gradient(62% 58% at 50% 50%, #000 22%, transparent 80%);
+  }
+
+  .stage{ position:fixed; inset:0; display:flex; flex-direction:column; z-index:1; }
+
+  /* ================= HUD ================= */
+  .hud-top{
+    display:flex; align-items:flex-start; justify-content:space-between;
+    padding:24px 30px 0; flex:0 0 auto; z-index:6;
+  }
+  .brand{ display:flex; gap:12px; align-items:flex-start; }
+  .brand .bar{ width:2px; height:34px; background:linear-gradient(180deg,var(--cyan),rgba(80,170,255,0)); margin-top:2px; }
+  .brand .txt{ display:flex; flex-direction:column; gap:4px; }
+  .brand .en{ font-size:10px; letter-spacing:4px; color:var(--cyan); opacity:.9; }
+  .brand .cn{ font-size:18px; font-weight:600; letter-spacing:3px; }
+  .brand .sub{ font-size:9px; letter-spacing:3px; color:var(--dim); }
+
+  .meta{ display:flex; flex-direction:column; align-items:flex-end; gap:8px; }
+  .pill{
+    display:inline-flex; align-items:center; gap:7px;
+    font-size:9px; letter-spacing:2.4px; color:var(--cyan);
+    padding:5px 11px; border-radius:999px;
+    border:1px solid rgba(126,232,255,.28);
+    background:rgba(10,28,48,.55);
+  }
+  .pill i{ width:5px; height:5px; border-radius:50%; background:currentColor; box-shadow:0 0 8px currentColor; }
+  .pill[data-state="on"] i{ animation:breathe 3.4s ease-in-out infinite; }
+  .pill[data-state="off"]{ color:var(--dim); border-color:rgba(160,190,215,.22); }
+  .pill[data-state="warn"]{ color:var(--gold); border-color:rgba(245,205,124,.38); }
+  .pill[data-state="risk"]{ color:var(--rose); border-color:rgba(255,154,176,.42); }
+  .note{ font-size:9px; letter-spacing:2px; color:var(--dim); text-align:right; line-height:1.7; }
+  .coords{ display:flex; gap:14px; font-family:"SF Mono",ui-monospace,monospace; font-size:9px; letter-spacing:1.4px; color:var(--dim); }
+  .coords b{ color:rgba(126,232,255,.85); font-weight:400; }
+
+  /* 左侧 AI × HUMAN 环章 + 标语 */
+  .rail{
+    position:absolute; left:26px; top:47%; transform:translateY(-50%); z-index:6;   /* 2026-12-10：下移给数据底座腾位 */
+    display:flex; flex-direction:column; align-items:center; gap:16px;
+  }
+  .sigil{
+    width:88px; height:88px; border-radius:50%;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    border:1px solid rgba(126,232,255,.22);
+    background:radial-gradient(circle at 50% 50%, rgba(12,32,56,.55), rgba(4,8,16,.2) 70%);
+  }
+  .sigil::before{
+    content:""; position:absolute; width:74px; height:74px; border-radius:50%;
+    border:1px dashed rgba(126,232,255,.18);
+  }
+  .sigil b{ font-size:12px; letter-spacing:1px; text-align:center; line-height:1.5; font-weight:600; }
+  .rail .motto{ font-size:8px; letter-spacing:2.2px; color:rgba(160,190,215,.42); text-align:center; line-height:1.9; }
+
+  /* ================= 视口 ================= */
+  .viewport{
+    position:relative; flex:1 1 auto; min-height:0;
+    perspective:1500px; perspective-origin:50% 47%;
+    cursor:grab; touch-action:none;
+  }
+  .viewport.dragging{ cursor:grabbing; }
+  .world{
+    position:absolute; left:50%; top:calc(48.5% - 15% + 10%); width:0; height:0;   /* 2026-12-10 主理人：先上移 15% 再下移 10% = 净上移 5%（43.5%） */
+    transform-style:preserve-3d;
+    transform:rotateZ(var(--rz)) rotateX(var(--rx)) rotateY(var(--ry)) scale(var(--zoom, 1));
+    will-change:transform;
+  }
+
+  /* ---- 轨道环：SVG 多层描边模拟发光，无滤镜 ---- */
+  /* 银河流星：每个环一个轨道容器，容器只转一次就带动环上所有小球。
+     小球画在环平面内，被透视压扁后自然拖成短条，正是流星该有的样子；
+     若强行 billboard 反旋转，反而会在绕行中被转成一条线。 */
+  .orbit{
+    position:absolute; left:0; top:0; width:0; height:0;
+    transform-style:preserve-3d; pointer-events:none;
+    transform:rotateX(90deg);
+    animation:orbitSpin var(--od, 48s) linear infinite;
+    animation-direction:var(--adir, normal);
+  }
+  .orbit i{
+    position:absolute; left:0; top:0; width:var(--ms, 10px); height:var(--ms, 10px);
+    margin-left:calc(var(--ms, 10px) / -2); margin-top:calc(var(--ms, 10px) / -2);
+    border-radius:50%;
+    transform:rotate(var(--a, 0deg)) translateX(var(--rr));
+    background:radial-gradient(circle at 42% 36%, #ffffff, var(--mc) 42%, rgba(0,0,0,0) 78%);
+  }
+  .orbit i{ animation:meteorBlink var(--ob, 18s) ease-in-out infinite; animation-delay:var(--bd, 0s); }
+  .orbit i::after{
+    content:""; position:absolute; left:50%; top:50%;
+    width:calc(var(--ms, 10px) * 2.8); height:2px;
+    transform-origin:0 50%;
+    transform:rotate(calc(var(--td, 1) * -90deg)) translateX(calc(var(--ms, 10px) * 1.1));
+    background:linear-gradient(90deg, var(--mc), rgba(0,0,0,0));
+    opacity:.55;
+  }
+  @keyframes orbitSpin{
+    from{ transform:rotateX(90deg) rotate(0deg); }
+    to  { transform:rotateX(90deg) rotate(360deg); }
+  }
+  /* 转一段 → 隐没 → 再出现，避免 14 颗星一直在眼前晃 */
+  @keyframes meteorBlink{
+    0%   { opacity:0; }
+    14%  { opacity:1; }
+    52%  { opacity:1; }
+    66%  { opacity:0; }
+    100% { opacity:0; }
+  }
+  .track{
+    position:absolute; left:0; top:0;
+    width:calc(var(--R) * 2.16); height:calc(var(--R) * 2.16);
+    margin-left:calc(var(--R) * -1.08); margin-top:calc(var(--R) * -1.08);
+    transform:rotateX(90deg); overflow:visible;
+  }
+  .track svg{ display:block; width:100%; height:100%; }
+
+  /* ---- 中心基座平台 ---- */
+  .platform{
+    position:absolute; left:0; top:0;
+    width:calc(var(--R) * 1.30); height:calc(var(--R) * 1.30);
+    margin-left:calc(var(--R) * -0.65); margin-top:calc(var(--R) * -0.65);
+    border-radius:50%;
+    transform:rotateX(90deg) translateZ(-16px);
+    background:none;
+    border:1px solid rgba(150,220,255,.20);
+  }
+  /* 原来靠两层径向渐变铺出来的「被照亮的地板」，改成三层同心圆环：观感相近，着色面积归零 */
+  .platform::before,.platform::after{ content:""; position:absolute; border-radius:50%; }
+  .platform::before{ inset:13%; border:1px solid rgba(255,213,138,.16); }
+  .platform::after{ inset:30%; border:1px solid rgba(255,213,138,.12); }
+  .platform.p2{
+    width:calc(var(--R) * 0.94); height:calc(var(--R) * 0.94);
+    margin-left:calc(var(--R) * -0.47); margin-top:calc(var(--R) * -0.47);
+    transform:rotateX(90deg) translateZ(-12px);
+    border-color:rgba(150,220,255,.13);
+    background:none;
+  }
+  .platform.p2::before,.platform.p2::after{ display:none; }
+
+  /* ---- 资金核心：$ + 三层台阶 ---- */
+  /* 台阶留在环平面里，跟着基座一起转，不做 billboard */
+  /* 包裹层必须 preserve-3d，否则子元素的 3D 变换被拍平在这一层里，
+     $ 的 billboard 反旋转会失效、跟着世界一起转（v1.3 引入的 bug） */
+  .corewrap{
+    position:absolute; left:0; top:0; width:0; height:0;
+    transform-style:preserve-3d;
+  }
+  .corebase{
+    position:absolute; left:0; top:0; width:0; height:0;
+    transform-style:preserve-3d; pointer-events:none;
+  }
+  /* 被照亮的地板：只留 200px 一小团，其余靠同心圆环撑观感 */
+  .corebase::before{
+    content:""; position:absolute; left:-100px; top:-100px; width:200px; height:200px;
+    border-radius:50%; transform:rotateX(90deg) translateZ(-30px);
+    background:radial-gradient(circle, rgba(255,213,138,.24), rgba(255,184,64,.07) 44%, transparent 72%);
+  }
+  /* $ 本体：完全垂直正面（抵消 ry 与 rx），并抬到基座圆环上方贴近 */
+  .core{
+    position:absolute; left:0; top:0; width:0; height:0;
+    transform-style:preserve-3d;
+    transform:rotateY(calc(-1 * var(--ry))) rotateX(calc(-1 * var(--rx))) rotateZ(calc(-1 * var(--rz))) translateY(calc(-1 * var(--coreLift)));
+    cursor:pointer;
+  }
+  .podium{ position:absolute; left:0; top:0; border-radius:50%; }
+  .podium.k1{ width:216px; height:216px; margin-left:-108px; margin-top:-108px;
+    transform:rotateX(90deg) translateZ(-58px);
+    background:none;
+    border:1px solid rgba(245,205,124,.34); }
+  .podium.k2{ width:176px; height:176px; margin-left:-88px; margin-top:-88px;
+    transform:rotateX(90deg) translateZ(-46px);
+    background:none;
+    border:1px solid rgba(245,205,124,.26); }
+  .podium.k3{ width:138px; height:138px; margin-left:-69px; margin-top:-69px;
+    transform:rotateX(90deg) translateZ(-34px);
+    background:none;
+    border:1px solid rgba(255,224,160,.40); }
+  /* 线绘金字：实心填充全部去掉，只留描边 + 两层金色外发光。
+     顺带删掉原来 4 层挤出叠片（浮雕就是这么来的），DOM 少 4 个节点。 */
+  .dollar{
+    position:absolute; left:0; top:0;
+    font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;
+    font-size:var(--dollarFs); font-weight:var(--dollarFw); line-height:1; letter-spacing:calc(var(--dollarFs) * -.0323);
+    transform:translate(-50%,-50%); white-space:nowrap;
+    color:transparent;
+  }
+  .dollar.top{
+    -webkit-text-stroke:2.6px #f7d98a;
+    text-shadow:0 0 14px rgba(255,206,120,.55), 0 0 34px rgba(255,184,64,.26);
+  }
+  /* 对齐口径：按「朝向 $ 的内侧边」定位，不按文字盒中心。
+     letter-spacing 会在最后一个字后面留 4px 空隙，所以左侧那条要 text-indent 补回来，
+     否则两个标签的可见字都各自偏左 2px，右边看着更近。 */
+  .slogan{
+    position:absolute; left:0; top:calc(45px + var(--slogFs) * 1.5);   /* 下移 1.5 个字 */
+    font-size:var(--slogFs); letter-spacing:calc(var(--slogFs) * .3077); color:rgba(233,246,255,.78); white-space:nowrap;
+  }
+  .slogan::after{
+    content:""; position:absolute; top:50%; width:24px; height:0;
+    border-top:1px solid rgba(126,232,255,.42);
+  }
+  .slogan.l{ left:calc(-1 * var(--slogX)); transform:translate(-100%,-50%); text-indent:calc(var(--slogFs) * .3077); }
+  .slogan.l::after{ right:0; width:18px; }
+  .slogan.r{ left:var(--slogX); transform:translate(0,-50%); }
+  .slogan.r::after{ left:0; width:18px; }
+  /* Become Your 贴 $ 左侧、Own Singularity 贴 $ 右侧，可见字底边与 $ 墨迹底边同高。
+     $ 墨迹底实测在盒中心下方 89.3px；10px 字号 line-height:1 时矩形底比基线低约 1.7px，故 top 取 91px。
+     左半的 text-indent 补回 letter-spacing 在末字后留的 3.4px，否则左右内侧边看着不等距。 */
+  .core-cap{
+    position:absolute; top:calc(var(--dollarFs) * .4801 + 1.7px); line-height:1;
+    font-size:calc(var(--dollarFs) * .0538); letter-spacing:calc(var(--dollarFs) * .0183); color:rgba(255,213,138,.78); white-space:nowrap;
+    text-transform:uppercase;
+  }
+  .core-cap.l{ left:calc(-1 * var(--capX)); transform:translate(-100%,-100%); text-indent:calc(var(--dollarFs) * .0183); }
+  .core-cap.r{ left:var(--capX); transform:translate(0,-100%); }
+  .core-money{
+    position:absolute; left:var(--slogX); top:6px; transform:translateY(-50%);
+    font-family:"SF Mono",ui-monospace,monospace; font-size:13px; letter-spacing:1.4px;
+    color:var(--gold); white-space:nowrap;
+  }
+  .core-money[hidden]{ display:none; }
+  .core-metric{
+    position:absolute; left:0; top:117px; transform:translateX(-50%);   /* 上移 1 个字（11px） */
+    font-size:11px; letter-spacing:1.6px; white-space:nowrap;
+    font-family:"SF Mono",ui-monospace,monospace;
+    /* 2026-12-10 主理人：应收行单独一个颜色 + 加粗（#7CF0C1 薄荷绿，UI 其他文字不用它） */
+    color:#7CF0C1; font-weight:700;
+    text-shadow:0 0 10px rgba(124,240,193,.35);
+    /* 2026-12-10 主理人：核心数据 → 薄荷绿 ↔ 玫红 交替闪烁 */
+    animation:corePulse 1.6s ease-in-out infinite alternate;
+  }
+  @keyframes corePulse{
+    from{ color:#7CF0C1; text-shadow:0 0 10px rgba(124,240,193,.35); }
+    to  { color:#FF9AB0; text-shadow:0 0 12px rgba(255,154,176,.55); }
+  }
+  .core-metric[hidden]{ display:none; }
+  /* $ 原来只有点击态，悬停完全没反应——这是 bug。补齐悬停发光 */
+  .core.active .dollar.top{ -webkit-text-stroke-color:#ffe9b0; }
+  .core:hover .dollar.top, .core.lit .dollar.top{
+    -webkit-text-stroke-color:#ffeec2;
+    text-shadow:0 0 22px rgba(255,214,120,.85), 0 0 48px rgba(255,184,64,.45);
+  }
+
+  /* ---- 节点 ---- */
+  .slot{
+    position:absolute; left:0; top:0; width:0; height:0;
+    transform-style:preserve-3d;
+    transform:rotateY(var(--base)) translateZ(var(--R));
+    /* 尺寸全部挂在 slot 上：滑块只改 --ico，下面四条派生量自动跟。
+       自定义属性在「声明所在元素」上求值，所以写在 .slot 里才能吃到同一元素的 --ico 覆盖，
+       写在 :root 里就永远按 136px 算 —— 这是 per-node 尺寸能成立的关键。 */
+    --ped:calc(var(--ico) * 1.206);
+    --billY:calc(var(--ico) / -2);
+    --chipY:calc(var(--billY) - var(--ico) / 2 - 44px);
+    /* 玻璃盘躺平后靠镜头那一半比浮雕近，3D 排序会把盘画到浮雕前面（用户看到的「底座遮挡」）。
+       沿镜头方向把 billboard 前推 ped/2 × sin(22°) ≈ 0.28×ped 即可整盘让开，且随尺寸自动跟。 */
+    --billZ:calc(var(--ped) * .38);   /* 2026-12-11：坡度 45° 时浮雕要再往前让开玻璃盘 */
+  }
+  /* 流光走「图标 → $」这条半径：起点留 24px，终点停在 $ 墨迹外沿（实测半宽 51.8 + 余量）。
+     高度 --flowY 归零，让光点贴着基座圆环平面流过去，不悬在半空。
+     静态连线（background 渐变 + 端点圆）已删：容器只当轨道尺子，画面上只剩流动光点。 */
+  .beam{
+    position:absolute; left:0; top:0; width:var(--len); height:2px;
+    transform-origin:0 50%;
+    transform:translateY(var(--flowY)) translateZ(calc(-1 * var(--beamGap))) rotateY(90deg);
+    background:none;
+  }
+  /* 流动光点：只动 transform，不碰背景/布局，合成器层跑 */
+  .beam .pkt{
+    position:absolute; left:0; top:-1px; width:30px; height:4px; border-radius:2px;
+    background:linear-gradient(90deg, rgba(126,232,255,0), rgba(190,246,255,.8) 58%, #eafdff);
+    box-shadow:0 0 10px rgba(126,232,255,.7); pointer-events:none;
+    animation:flowIn 5.6s linear infinite; animation-delay:var(--d, 0s);   /* 2026-12-11：单向朝 $ 流，去掉 alternate */
+  }
+
+  /* 圆形玻璃底座：躺平在环平面，随世界一起转，不做 billboard */
+  .ped{
+    position:absolute; left:0; top:0; width:0; height:0;
+    transform-style:preserve-3d;
+    /* 底座躺平在环平面：透视下就是椭圆（2026-12-10 恢复；此前误改成竖直圆盘） */
+    transform:rotateX(90deg);
+  }
+  .ped i{ position:absolute; border-radius:50%; display:block; }
+  .ped .base{
+    width:var(--ped); height:var(--ped);
+    margin-left:calc(var(--ped) / -2); margin-top:calc(var(--ped) / -2);
+    transform:translateZ(var(--pedH));
+    background:none;
+    border:1px solid rgba(110,190,245,.34);
+  }
+  .ped .top{
+    width:var(--ped); height:var(--ped);
+    margin-left:calc(var(--ped) / -2); margin-top:calc(var(--ped) / -2);
+    transform:translateZ(0);
+    background:none;
+    border:1px solid rgba(170,246,255,.82);
+  }
+  .ped .top::after{
+    content:""; position:absolute; inset:15px; border-radius:50%;
+    border:1px solid rgba(150,240,255,.34);
+  }
+  /* 渲染分级：默认全部是线框；只有悬停/选中的那一个节点才铺玻璃面。
+     同一时刻最多 1 个节点被铺，着色面积 +36k，而不是回到五盘全铺的 180k。 */
+  .slot:has(.node:hover) .ped .top,
+  .slot:has(.node.lit) .ped .top,
+  .slot:has(.node.active) .ped .top{
+    background:
+      radial-gradient(circle at 50% 40%, rgba(206,246,255,.22), rgba(120,200,255,.12) 46%, rgba(96,176,240,.10) 78%),
+      conic-gradient(from 205deg, rgba(150,240,255,.26), rgba(154,134,255,.08) 34%, rgba(126,232,255,.28) 66%, rgba(150,240,255,.16));
+    box-shadow:inset 0 0 20px rgba(70,160,255,.20);
+  }
+  .slot:has(.node:hover) .ped .base,
+  .slot:has(.node.lit) .ped .base,
+  .slot:has(.node.active) .ped .base{ background:rgba(126,206,255,.10); }
+  /* 图标脚下 64px 的接触面：原来是 rgba(10,26,48,.80) 的暗面，
+     在浅玻璃盘上压出一块比周边明显更深的阴影（用户圈出来的就是它 + 缸壁暗面）。
+     换成与盘同调的浅光，透明度不再跳档。 */
+  .ped .top::before{
+    content:""; position:absolute; left:50%; top:50%; width:64px; height:64px;
+    margin:-32px 0 0 -32px; border-radius:50%;
+    background:radial-gradient(circle, rgba(178,238,255,.20), rgba(178,238,255,0) 70%);
+  }
+  /* 环面流动：改成「双色描边圆弧」旋转，只画两条边，不再有 conic 填充和 mask 光栅化 */
+  .ped .sweep{
+    width:var(--ped); height:var(--ped);
+    margin-left:calc(var(--ped) / -2); margin-top:calc(var(--ped) / -2);
+    border-radius:50%; transform:translateZ(2px); pointer-events:none;
+    background:none;
+    border:2px solid transparent;
+    border-top-color:rgba(226,252,255,.88);
+    border-right-color:rgba(126,232,255,.34);
+    animation:ringSpin 9.6s linear infinite; animation-delay:var(--d, 0s);
+  }
+
+  /* billboard 组：反旋转，始终正对镜头 */
+  .bill{
+    position:absolute; left:0; top:0; width:0; height:0;
+    transform-style:preserve-3d;
+    transform:rotateY(calc(-1 * (var(--base) + var(--ry)))) rotateX(calc(-1 * var(--rx))) rotateZ(calc(-1 * var(--rz))) translateY(calc(var(--billY) + var(--lift, 0px))) translateZ(var(--billZ));
+  }
+  .node{
+    position:absolute; left:calc(var(--ico) / -2); top:calc(var(--ico) / -2);
+    width:var(--ico); height:var(--ico);
+    border:0; background:none; cursor:pointer;
+    transform-style:preserve-3d;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .node .ico{ width:100%; height:100%; object-fit:contain; display:block; pointer-events:none; }
+  img{ -webkit-user-drag:none; user-drag:none; }
+  /* 只留径向光晕，不要外面那圈圆环边界（用户明确不要「发光效果外面的那一个圆圈」）。
+     inset 放宽到 -22%，让光从浮雕边缘自然散出去。 */
+  .node .halo{
+    position:absolute; inset:-22%; border-radius:50%; pointer-events:none;
+    background:none; border:0;
+    opacity:0; transition:opacity .22s ease;
+  }
+  /* 悬停发光：静止时零成本，只有 lit/hover 的那一个节点才铺一层径向光。
+     用 JS 的 mouseenter 同步加 .lit，是为了让这条能被自测断言——
+     :hover 无法用合成事件触发，只靠 CSS 就永远测不到。 */
+  .node:hover .halo, .node.active .halo, .node.lit .halo{
+    opacity:1;
+    background:radial-gradient(circle, rgba(190,246,255,.42), rgba(120,200,255,.13) 46%, rgba(0,0,0,0) 72%);
+  }
+  /* 这条原来是 filter:none（早期抵消灰度滤镜的遗留），等于把悬停发光闸死了 —— 真 bug。
+     改成跟 alpha 轮廓走的 drop-shadow：立体图标边缘自己亮起来，而不是背后糊一团光。
+     只作用于当前 lit/hover/active 的那一个图标，成本随焦点走。 */
+  .node:hover .ico, .node.lit .ico, .node.active .ico{
+    filter:drop-shadow(0 0 10px rgba(168,232,255,.85)) drop-shadow(0 0 26px rgba(120,196,255,.45)) brightness(1.14) saturate(1.16);
+  }
+  .node:focus-visible{ outline:1px solid var(--cyan); outline-offset:12px; border-radius:50%; }
+
+  /* 数字徽章：接入后才出现，外壳里一律 hidden */
+  .node .metric{
+    position:absolute; left:50%; top:-20px; transform:translateX(-50%) translateZ(22px);
+    font-family:"SF Mono",ui-monospace,monospace; font-size:11px; letter-spacing:.6px;
+    padding:3px 9px; border-radius:999px; white-space:nowrap;
+    color:var(--cyan); border:1px solid rgba(126,232,255,.34); background:rgba(8,22,40,.78);
+  }
+  .node .metric[data-sev="warn"]{ color:var(--gold); border-color:rgba(245,205,124,.46); }
+  .node .metric[data-sev="risk"]{ color:var(--rose); border-color:rgba(255,154,176,.5); }
+  .node .metric[hidden]{ display:none; }
+
+  /* 节点面板：屏幕空间层（不随 3D 透视缩放）——5 块严格同尺寸。
+     内容 = 手动形态节点卡同款（en/idx/nm/kpi/sub/dot），字号保持 2.14.1 的值不变；
+     卡框整体缩到 2/3（164×106 → 110×71），内边距/间距收紧，原字号仍放得下。 */
+  /* 3D billboard：面板跟着环一起转，近大远小保留；5 块 CSS 尺寸固定 110×71（真实尺寸一致） */
+  .chipw{
+    position:absolute; left:0; top:0; width:120px; margin-left:-60px;
+    display:flex; justify-content:center;
+    transform-style:preserve-3d;
+    transform:rotateY(calc(-1 * (var(--base) + var(--ry)))) rotateX(calc(-1 * var(--rx))) rotateZ(calc(-1 * var(--rz))) translateY(calc(var(--chipY) + var(--lift, 0px) + 40px - 71px)) translateZ(var(--billZ));
+  }
+  .card{
+    cursor:pointer;
+    position:relative; box-sizing:border-box;
+    width:110px; height:71px; padding:3px 6px;
+    display:flex; flex-direction:column; justify-content:center; align-items:flex-start;
+    border:1px solid rgba(130,237,252,.35); border-radius:7px;
+    background:rgba(14,26,44,.62); color:#E6F0FF; overflow:visible;
+    transition:border-color .18s, box-shadow .18s;
+  }
+  .card::before{
+    content:""; position:absolute; left:0; top:12%; bottom:12%; width:2px; border-radius:2px;
+    background:#82EDFC; box-shadow:0 0 10px rgba(130,237,252,.8);
+  }
+  .card::after{
+    content:""; position:absolute; inset:-1px; border-radius:inherit;
+    border:1px solid rgba(130,237,252,.20); transform:translate(2px,2px); pointer-events:none;
+  }
+  .card .nframe{
+    position:absolute; inset:0; border-radius:inherit; pointer-events:none; z-index:2; opacity:.55;
+    background-image:
+      linear-gradient(rgba(130,237,252,.65),rgba(130,237,252,.65)),
+      linear-gradient(rgba(130,237,252,.65),rgba(130,237,252,.65)),
+      linear-gradient(rgba(130,237,252,.65),rgba(130,237,252,.65)),
+      linear-gradient(rgba(130,237,252,.65),rgba(130,237,252,.65)),
+      linear-gradient(rgba(130,237,252,.65),rgba(130,237,252,.65)),
+      linear-gradient(rgba(130,237,252,.65),rgba(130,237,252,.65)),
+      linear-gradient(rgba(130,237,252,.65),rgba(130,237,252,.65)),
+      linear-gradient(rgba(130,237,252,.65),rgba(130,237,252,.65));
+    background-size:7px 1px,1px 7px,7px 1px,1px 7px,7px 1px,1px 7px,7px 1px,1px 7px;
+    background-position:
+      left 2px top 2px, left 2px top 2px,
+      right 2px top 2px, right 2px top 2px,
+      left 2px bottom 2px, left 2px bottom 2px,
+      right 2px bottom 2px, right 2px bottom 2px;
+    background-repeat:no-repeat;
+  }
+  .card .en{
+    display:block; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+    line-height:1; font-size:7.2px; letter-spacing:.26em; color:#8FA8C6; margin-bottom:1px;
+  }
+  .card .idx{
+    position:absolute; right:6px; top:4px;
+    font-family:"SF Mono",ui-monospace,monospace; font-size:7.2px;
+    color:#47799B; letter-spacing:.08em; font-weight:400;
+  }
+  /* 2026-12-11 主理人：节点卡只保留节点名，其余文字全部隐藏（DOM/数据保留） */
+  body[data-data="off"] .card .en, body[data-data="off"] .card .idx, body[data-data="off"] .card .kpi, body[data-data="off"] .card .dline{ display:none !important; }
+  body[data-data="off"] .core-metric{ display:none !important; }   /* 应收/该催行跟数据开关一起 */
+  .card .nm{
+    display:block; align-self:flex-end; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+    font-style:normal; font-size:var(--chipFs, 13.5px);
+    font-weight:var(--chipFw, 600); letter-spacing:.1em; color:#FFFFFF; line-height:1;
+  }
+  /* 2026-12-11 主理人：节点名默认白色，发光（hover/lit/active）时才带上模块色 */
+  .card[data-id="create"]{ --nmc:#7CF0C1; }
+  .card[data-id="ops"]{ --nmc:#7EE8FF; }
+  .card[data-id="booking"]{ --nmc:#B49CFF; }
+  .card[data-id="shoot"]{ --nmc:#FF8FB1; }
+  .card[data-id="post"]{ --nmc:#FF9E7A; }
+  /* 2026-12-10 主理人：悬停/选中时节点名（定档/拍摄/后期/运营/创作）也要发光，不能只有浮雕亮 */
+  /* 2026-12-11 主理人：悬停/选中时节点面板的边缘也要发光 */
+  .slot:has(.node:hover) .card,
+  .slot:has(.node.lit) .card,
+  .slot:has(.node.active) .card{
+    border-color:rgba(150,240,255,.55);
+    box-shadow:0 0 14px rgba(126,232,255,.35), inset 0 0 12px rgba(126,232,255,.12);
+  }
+  .slot:has(.node:hover) .card .nm,
+  .slot:has(.node.lit) .card .nm,
+  .slot:has(.node.active) .card .nm{
+    color:var(--nmc, #FFFFFF);
+    text-shadow:0 0 10px rgba(130,237,252,.55), 0 0 22px rgba(130,237,252,.30);
+  }
+  .card .kpi{
+    display:flex; align-items:baseline; gap:3px;
+    margin-top:2px; min-width:0; max-width:100%;
+  }
+  .card .kpi .kv{
+    font-family:"SF Mono",ui-monospace,monospace; line-height:1; font-weight:600; letter-spacing:-.02em;
+    font-size:21px; color:var(--kc, #EBC381); white-space:nowrap;
+  }
+  .card .kpi .ku,.card .kpi .ks{
+    font-size:8.2px; color:#8FA8C6; letter-spacing:.02em; white-space:nowrap; flex:none;
+  }
+  /* 最小号说明文字：纯文字一排（去标点/符号），放不下就省略号 */
+  .card .dline{
+    display:block; max-width:100%; overflow:hidden; white-space:nowrap; text-overflow:ellipsis;
+    line-height:1.18; margin-top:1px; font-size:7.7px; color:#47799B; letter-spacing:.02em;
+  }
+  .card .dline[hidden]{ display:none; }
+  .card .dot{
+    position:absolute; left:8px; bottom:4px;
+    width:4px; height:4px; border-radius:50%; background:#7CF0C1; box-shadow:0 0 7px #7CF0C1;
+  }
+  .card .dot.warn{ background:#EBC381; box-shadow:0 0 7px #EBC381; }
+  .card .dot.bad{ background:#FF8FB1; box-shadow:0 0 7px #FF8FB1; }
+  .card:hover{ border-color:rgba(130,237,252,.65); box-shadow:0 0 20px rgba(130,237,252,.16); }
+  .card:hover .nm{ color:#FFFFFF; text-shadow:0 0 10px rgba(130,237,252,.35); }
+  /* 接真实数据时：手动卡没有浮动徽章，pill 只留在 aria-label 与 kpi 里 */
+  html[data-qoder-data="on"] .node .metric{ display:none; }
+
+  /* ================= 底部 ================= */
+  .hud-bottom{
+    flex:0 0 auto; display:flex; align-items:flex-end; justify-content:space-between;
+    gap:18px; padding:0 30px calc(20px + 32px); z-index:6;   /* 2026-12-10：整排上移一个图标高度 */
+  }
+  .ctrl{ display:flex; gap:8px; }
+  .btn{
+    font:inherit; font-size:10px; letter-spacing:1.8px;
+    padding:8px 15px; border-radius:999px; cursor:pointer;
+    color:var(--dim); border:1px solid rgba(126,232,255,.22);
+    background:rgba(8,18,32,.6);
+    transition:color .2s, border-color .2s, background .2s;
+  }
+  .btn:hover{ color:var(--ink); border-color:rgba(126,232,255,.55); }
+  .btn[aria-pressed="true"]{ color:#04121c; background:var(--cyan); border-color:var(--cyan); }
+  .btn.sm{ font-size:9.5px; padding:4px 9px; letter-spacing:1px; }
+
+  /* ---- 节点调参面板 ---- */
+  /* 挂在 body 顶层、不进 .world：既不吃 3D 变换，也不计进着色面积与常驻动画预算 */
+  .tuner{
+    position:fixed; right:18px; bottom:64px; width:330px; z-index:6;
+    max-height:calc(100vh - 130px); overflow:auto;
+    border:1px solid rgba(126,232,255,.42); border-radius:10px;
+    background:linear-gradient(160deg, rgba(10,26,46,.95), rgba(4,10,20,.97));
+    box-shadow:0 16px 34px rgba(0,0,0,.5); padding:12px 14px 14px;
+    color:var(--ink); font-size:11px;
+  }
+  .tuner[hidden]{ display:none; }
+  .tuner .thd{ display:flex; align-items:center; gap:8px; margin-bottom:6px; }
+  .tuner .thd h4{ margin:0; font-size:12px; letter-spacing:2.4px; color:var(--cyan); font-weight:600; }
+  .tuner .thd .sp{ flex:1; }
+  .tuner .tip{ margin:0 0 6px; font-size:9.5px; line-height:1.6; letter-spacing:.5px; color:var(--dim); }
+  .trow{ border-top:1px solid rgba(126,232,255,.14); padding:7px 0 8px; }
+  .trow .tn{ font-size:11px; letter-spacing:1.6px; margin-bottom:4px; }
+  .trow .tn i{ font-style:normal; font-family:"SF Mono",ui-monospace,monospace; color:var(--cyan); }
+  .tctl{ display:grid; grid-template-columns:30px 1fr 38px; align-items:center; gap:8px; margin-top:3px; }
+  .tctl span{ font-size:9.5px; color:var(--dim); letter-spacing:.4px; }
+  .tctl em{ font-style:normal; font-family:"SF Mono",ui-monospace,monospace; font-size:9.5px; color:var(--gold); text-align:right; }
+  .tuner input[type=range]{
+    -webkit-appearance:none; appearance:none; width:100%; height:3px; border-radius:2px; margin:0;
+    background:linear-gradient(90deg, var(--cyan), var(--violet)); outline:none;
+  }
+  .tuner input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none; width:12px; height:12px; border-radius:50%;
+    background:#eafdff; border:1px solid var(--cyan); cursor:pointer;
+  }
+  .tuner input[type=range]:focus-visible{ outline:1px solid var(--cyan); outline-offset:4px; }
+  .tuner textarea{
+    width:100%; height:54px; margin-top:9px; resize:vertical; box-sizing:border-box;
+    font-family:"SF Mono",ui-monospace,monospace; font-size:9px; line-height:1.5;
+    color:rgba(196,222,242,.86); background:rgba(4,10,20,.8);
+    border:1px solid rgba(126,232,255,.24); border-radius:6px;
+  }
+  .btn:focus-visible{ outline:1px solid var(--cyan); outline-offset:2px; }
+  .spec{ font-size:9px; letter-spacing:2px; color:rgba(160,190,215,.38); text-align:right; line-height:1.9; }
+  /* 右下操作组：驾驶舱缩放 80–130% + 全屏 / 退出全屏 */
+  .rightbar{ display:flex; flex-direction:column; align-items:flex-end; gap:5px; }
+  .zoomctrl{ align-items:center; }
+  .zoomval{ font-family:"SF Mono",ui-monospace,monospace; font-size:10px; letter-spacing:1px;
+    color:var(--cyan); min-width:40px; text-align:center; }
+  .btn.sq{ font-size:12px; line-height:1; padding:0 10px; height:32px; display:inline-flex; align-items:center; justify-content:center; }
+  /* 2026-12-10：全屏/缩放/复位与自动环绕同一行（自动环绕在其右侧） */
+  .quickbar{ display:flex; align-items:center; gap:8px; }
+  .ctrlsep{ width:1px; height:18px; background:rgba(126,232,255,.22); flex:none; }
+  /* 2026-12-10 主理人：整条底栏图标（全屏/缩放/复位 + 自动环绕那排）边框与字体各缩 1/3 */
+  .hud-bottom .ctrl .btn{ font-size:calc(10px * .667); height:22px; padding:0 7px; border-width:.7px; }
+  .hud-bottom .ctrl .btn.sq{ font-size:calc(12px * .667); height:22px; padding:0 7px; border-width:.7px; }
+  .hud-bottom .ctrl .zoomval{ font-size:calc(10px * .667); min-width:28px; }
+  /* 左下「自定义角度」面板（底栏之上，不进 .world） */
+  .angle{
+    position:fixed; left:30px; bottom:64px; width:250px; z-index:6;
+    border:1px solid rgba(126,232,255,.42); border-radius:10px;
+    background:linear-gradient(160deg, rgba(10,26,46,.95), rgba(4,10,20,.97));
+    box-shadow:0 16px 34px rgba(0,0,0,.5); padding:12px 14px 14px;
+    color:var(--ink); font-size:11px;
+  }
+  .angle[hidden]{ display:none; }
+  .angle .thd{ display:flex; align-items:center; gap:8px; margin-bottom:6px; }
+  .angle .thd h4{ margin:0; font-size:12px; letter-spacing:2.4px; color:var(--cyan); font-weight:600; }
+  .angle .thd .sp{ flex:1; }
+  .angle .tip{ margin:0 0 6px; font-size:9.5px; line-height:1.6; letter-spacing:.5px; color:var(--dim); }
+  .angle .arow{ display:flex; align-items:center; gap:8px; margin-top:7px; }
+  .angle .arow span{ font-size:10px; color:var(--dim); letter-spacing:1px; }
+  .angle .arow input[type=number]{
+    width:72px; padding:4px 6px; border-radius:6px; font:inherit;
+    font-family:"SF Mono",ui-monospace,monospace; font-size:11px;
+    color:var(--ink); background:rgba(4,10,20,.8); border:1px solid rgba(126,232,255,.28);
+  }
+  .spec b{ color:rgba(126,232,255,.62); font-weight:500; }
+
+  /* 左右信息面板：玻璃透明度与左侧 AI 圆章 .sigil 完全一致 */
+  .sidepanel{
+    position:fixed; z-index:5; width:112px; pointer-events:none;   /* 2026-12-10：宽度 186→112（-40%） */
+    padding:9px 9px 7px; border-radius:10px;
+    border:1px solid rgba(126,232,255,.22);
+    background:radial-gradient(circle at 50% 30%, rgba(12,32,56,.55), rgba(4,8,16,.2) 70%);
+    color:var(--ink); font-size:10px;
+  }
+  /* 2026-12-10 主理人：回到原位——左上=数据底座；左下=今日动作。
+     2026-12-10 23:25 主理人：隐藏左侧「数据底座」模块（DOM 保留，只 display:none） */
+  #pillarPanel{ left:26px; top:118px; bottom:auto; display:none; }
+  #actionPanel{ left:26px; bottom:112px; right:auto; top:auto; }
+  .sidepanel .sp-hd{ display:flex; flex-direction:column; gap:1px; padding:1px 2px 5px; border-bottom:1px solid rgba(126,232,255,.14); }
+  .sidepanel .sp-hd span{ font-size:7px; letter-spacing:1.6px; color:var(--dim); }
+  .sidepanel .sp-hd b{ font-size:11px; letter-spacing:1.6px; font-weight:600; }
+  .sidepanel .sp-list{ display:flex; flex-direction:column; gap:4px; margin-top:6px; }
+  .sidepanel .sp-item{ display:flex; align-items:center; gap:5px; padding:4px 4px; border-radius:6px;
+    border:1px solid rgba(126,232,255,.10); background:rgba(8,18,32,.28); }
+  .sidepanel .sp-item i{ width:5px; height:5px; border-radius:50%; flex:none; box-shadow:0 0 8px currentColor; }
+  .sidepanel .sp-item i.d1{ background:#7EE8FF; color:#7EE8FF; }
+  .sidepanel .sp-item i.d2{ background:#EBC381; color:#EBC381; }
+  .sidepanel .sp-item i.d3{ background:#7CF0C1; color:#7CF0C1; }
+  .sidepanel .sp-item i.d4{ background:#B49CFF; color:#B49CFF; }
+  .sidepanel .sp-item > div{ display:flex; align-items:baseline; justify-content:space-between; gap:4px; min-width:0; width:100%; }
+  .sidepanel .sp-item b{ font-size:9px; font-weight:600; letter-spacing:.2px; white-space:nowrap; }
+  .sidepanel .sp-item span{ font-size:7.5px; color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .sidepanel .sp-act{ display:grid; grid-template-columns:16px minmax(0,1fr) auto; align-items:center; gap:4px;
+    padding:3px 4px; border-radius:6px; border:1px solid rgba(126,232,255,.10); background:rgba(8,18,32,.28); }
+  .sidepanel .sp-act i{ width:16px; height:16px; border-radius:4px; display:grid; place-items:center;
+    font-style:normal; font-size:8.5px; color:var(--cyan);
+    border:1px solid rgba(126,232,255,.36); background:rgba(126,232,255,.07); }
+  .sidepanel .sp-act.amber i{ color:var(--gold); border-color:rgba(245,205,124,.38); background:rgba(245,205,124,.08); }
+  .sidepanel .sp-act.red i{ color:var(--rose); border-color:rgba(255,154,176,.40); background:rgba(255,154,176,.08); }
+  .sidepanel .sp-act b{ display:block; font-size:9px; font-weight:600; }
+  .sidepanel .sp-act span{ display:block; margin-top:0; font-size:6.5px; color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .sidepanel .sp-act strong{ font-family:"SF Mono",ui-monospace,monospace; font-size:9.5px; font-weight:600; color:var(--cyan); white-space:nowrap; }
+  .sidepanel .sp-act.amber strong{ color:var(--gold); }
+  .sidepanel .sp-act.red strong{ color:var(--rose); }
+  .sidepanel .sp-foot{ margin-top:5px; padding-top:4px; font-size:6.5px; border-top:1px solid rgba(126,232,255,.10);
+    font-size:8px; letter-spacing:1px; color:var(--dim); text-align:right; }
+  @media (max-width:900px){ .sidepanel{ display:none; } }
+
+  .osbar{
+    position:absolute; left:50%; bottom:22px; transform:translateX(-50%);
+    display:flex; align-items:center; gap:12px;
+    font-size:9px; letter-spacing:3.4px; color:rgba(180,220,245,.55);
+    padding:6px 18px; border-radius:999px;
+    border:1px solid rgba(126,232,255,.16); background:rgba(8,16,28,.55);
+  }
+  .osbar::before,.osbar::after{ content:""; width:26px; height:1px; background:linear-gradient(90deg,transparent,rgba(126,232,255,.5)); }
+  /* 2026-12-10：底部控件合并成一行后，居中 osbar 会与按钮相撞 → Qoder 里隐藏（状态信息已在右上） */
+  .osbar{ display:none; }
+  .osbar::after{ background:linear-gradient(90deg,rgba(126,232,255,.5),transparent); }
+
+  .stx{
+    position:fixed; left:50%; top:14px; transform:translateX(-50%); z-index:20;
+    display:none; gap:10px; align-items:center;
+    font-family:"SF Mono",ui-monospace,monospace; font-size:11px; letter-spacing:1px;
+    padding:7px 14px; border-radius:999px;
+    border:1px solid rgba(126,232,255,.4); background:rgba(6,14,26,.88); color:var(--cyan);
+  }
+  .stx{ -webkit-user-select:text; user-select:text; }
+  .stx.on{ display:inline-flex; }
+  .stx.fail{ color:var(--rose); border-color:rgba(255,154,176,.6); }
+
+  @keyframes breathe{ 0%,100%{ opacity:.55; } 50%{ opacity:1; } }
+  /* 单向流动（2026-12-11 主理人）：光点只从节点吸向 $，不再来回；两端淡出中段最亮 */
+  @keyframes flowIn{
+    0%   { transform:translateX(-30px); opacity:.12; }
+    22%  { opacity:1; }
+    78%  { opacity:1; }
+    100% { transform:translateX(var(--len)); opacity:.12; }
+  }
+  @keyframes ringSpin{
+    from{ transform:translateZ(1px) rotate(0deg); }
+    to  { transform:translateZ(1px) rotate(360deg); }
+  }
+
+  @media (max-width:1100px){
+    :root{ --R:258px; --ico:74px; --pedH:13px; --coreR:90px; --qu:.75; }   /* --ped 已改由 .slot 按 --ico 派生 */
+    .core{ transform:scale(.74) rotateY(calc(-1 * var(--ry))) rotateX(calc(-1 * var(--rx))) rotateZ(calc(-1 * var(--rz))) translateY(calc(-1 * var(--coreLift))); }
+    .rail{ left:16px; }
+    .sigil{ width:70px; height:70px; }
+    .sigil b{ font-size:10px; }
+  }
+  @media (max-width:720px){
+    :root{ --R:150px; --ico:50px; --pedH:9px;  --coreR:64px; --qu:.55; }
+    .hud-top{ padding:16px 18px 0; }
+    .brand .cn{ font-size:15px; }
+    .hud-bottom{ padding:0 18px calc(16px + 32px); }
+    .osbar,.rail{ display:none; }
+    .spec{ font-size:8px; }
+    .core{ transform:scale(.5) rotateY(calc(-1 * var(--ry))) rotateX(calc(-1 * var(--rx))) rotateZ(calc(-1 * var(--rz))) translateY(calc(-1 * var(--coreLift))); }
+    .card .nm{ font-size:12px; letter-spacing:1px; }
+    .card .en{ display:none; }
+  }
+  body[data-flow="off"] .beam .pkt,
+  body[data-flow="off"] .ped .sweep{ animation:none; opacity:0; }
+
+  @media (prefers-reduced-motion:reduce){
+    .pill i,.beam .pkt,.ped .sweep,.core-metric{ animation:none; }
+  }
+html[data-theme="gray18"]{
+    --cyan:#7ee8ff;      /* 2026-12-14 反馈：圆环/浮雕/节点框保留原青 */
+    --blue:#4aa8ff;
+    --violet:#C9B8F0;
+    --gold:#E8C58F;      /* 金额金：暖金，不再偏柠黄 */
+    --rose:#FF9199;
+    --ink:#FFFFFF;
+    --dim:#D7DEE5;
+  }
+
+  /* ---- 画布：深空蓝渐变 → 中性灰（#393E44 → #33373D） ---- */
+  html[data-theme="gray18"] body{
+    background:
+      radial-gradient(1100px 720px at 50% 46%, rgba(255,255,255,.16), rgba(255,255,255,0) 68%),
+      radial-gradient(700px 460px at 18% 88%, rgba(0,0,0,.10), rgba(0,0,0,0) 70%),
+      radial-gradient(700px 460px at 84% 84%, rgba(255,255,255,.08), rgba(0,0,0,0) 70%),
+      linear-gradient(160deg, #393E44, #33373D);
+    color:#FFFFFF;
+  }
+  /* 星尘 + 网格：蓝点 / 暖金点 → 中性白点；层数不变，background-size 沿用基础规则 */
+  html[data-theme="gray18"] body::before{
+    background-image:
+      radial-gradient(1.5px 1.5px at 12% 22%, rgba(255,255,255,.50), transparent 100%),
+      radial-gradient(1.5px 1.5px at 26% 74%, rgba(255,255,255,.32), transparent 100%),
+      radial-gradient(2px 2px at 38% 14%, rgba(255,255,255,.42), transparent 100%),
+      radial-gradient(1.5px 1.5px at 63% 9%, rgba(255,255,255,.36), transparent 100%),
+      radial-gradient(1.5px 1.5px at 78% 32%, rgba(255,255,255,.28), transparent 100%),
+      radial-gradient(2px 2px at 88% 68%, rgba(255,255,255,.32), transparent 100%),
+      radial-gradient(1.5px 1.5px at 71% 88%, rgba(255,255,255,.28), transparent 100%),
+      radial-gradient(1.5px 1.5px at 19% 47%, rgba(255,255,255,.24), transparent 100%),
+      radial-gradient(1px 1px at 46% 52%, rgba(255,255,255,.25), transparent 100%),
+      radial-gradient(1px 1px at 55% 70%, rgba(255,255,255,.20), transparent 100%),
+      linear-gradient(rgba(255,255,255,.05) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,.05) 1px, transparent 1px);
+  }
+
+  /* ---- 顶栏 / 左侧环章 ---- */
+  
+  html[data-theme="gray18"] .pill{ border-color:rgba(255,255,255,.28); background:rgba(47,51,56,.72); }
+  html[data-theme="gray18"] .pill[data-state="off"]{ border-color:rgba(255,255,255,.20); }
+  html[data-theme="gray18"] .pill[data-state="warn"]{ border-color:rgba(232,197,143,.38); }
+  html[data-theme="gray18"] .pill[data-state="risk"]{ border-color:rgba(255,145,153,.42); }
+  html[data-theme="gray18"] .coords b{ color:rgba(255,255,255,.85); }
+  html[data-theme="gray18"] .sigil{
+    border-color:rgba(255,255,255,.28);
+    background:radial-gradient(circle at 50% 50%, rgba(50,54,59,.62), rgba(42,46,50,.42) 70%);
+  }
+  html[data-theme="gray18"] .sigil::before{ border-color:rgba(255,255,255,.22); }
+  html[data-theme="gray18"] .rail .motto{ color:rgba(215,222,229,.48); }
+
+  /* ---- 轨道 SVG（描边 / 渐变 stop） ---- */
+  
+  
+  
+  
+  
+  
+  
+  
+  /* 银河流星：4 颗不同色（青/紫/金/薄荷）统一成中性白，内联 --mc 不再参与 */
+  
+  
+
+  /* ---- 平台环 / 台阶 / 中心 $ ---- */
+  
+  
+  
+  
+  
+  
+  
+  
+  html[data-theme="gray18"] .dollar.top{
+    -webkit-text-stroke-color:#E8C58F;
+    text-shadow:0 0 14px rgba(232,197,143,.55), 0 0 34px rgba(184,146,92,.26);
+  }
+  html[data-theme="gray18"] .core.active .dollar.top{ -webkit-text-stroke-color:#F0D6A6; }
+  html[data-theme="gray18"] .core:hover .dollar.top,
+  html[data-theme="gray18"] .core.lit .dollar.top{
+    -webkit-text-stroke-color:#F5E0B8;
+    text-shadow:0 0 22px rgba(232,197,143,.85), 0 0 48px rgba(184,146,92,.45);
+  }
+  html[data-theme="gray18"] .slogan{ color:rgba(255,255,255,.82); }
+  html[data-theme="gray18"] .slogan::after{ border-top-color:rgba(255,255,255,.42); }
+  html[data-theme="gray18"] .core-cap{ color:rgba(232,197,143,.78); }
+
+  /* ---- 光线流点 ---- */
+  
+
+  /* ---- 节点玻璃底座 ---- */
+  
+  
+  
+  
+  
+  
+  
+
+  /* ---- 浮雕 / 徽章 ---- */
+  
+  
+  
+  html[data-theme="gray18"] .node .metric{ border-color:rgba(255,255,255,.34); background:rgba(47,51,56,.78); }
+  html[data-theme="gray18"] .node .metric[data-sev="warn"]{ border-color:rgba(232,197,143,.46); }
+  html[data-theme="gray18"] .node .metric[data-sev="risk"]{ border-color:rgba(255,145,153,.50); }
+
+  /* ---- 节点卡 ---- */
+  html[data-theme="gray18"] .card{
+    background:rgba(42,46,50,.62);
+    color:#FFFFFF;
+  }
+  
+  
+  
+  html[data-theme="gray18"] .card .en{ color:#D7DEE5; }
+  html[data-theme="gray18"] .card .idx{ color:#C9D2DA; }
+  html[data-theme="gray18"] .card .kpi .ku,
+  html[data-theme="gray18"] .card .kpi .ks{ color:#D7DEE5; }
+  html[data-theme="gray18"] .card .dline{ color:#C9D2DA; }
+  /* 模块色：只有青色那支（运营）落进中性；其余语义色（薄荷/紫/粉/橙）保留可读 */
+  
+  /* KPI 数字 tone 由 console.js 按模块写死成内联 --kc（amber #EBC381 / cyan #7EE8FF），
+     在 .kv 本元素上重新声明即可压过从 .kpi 继承的值：不动 JS、也不动别的主题。
+     （red tone 只给资金模块用，资金走中心 $，没有卡片，故不列选择器） */
+  
+  
+  /* 悬停 / 选中：卡边 + 节点名发光（原青 → 中性白） */
+  
+  
+  
+  
+
+  /* ---- 底栏按钮 / 调参面板 / 角度面板 ---- */
+  html[data-theme="gray18"] .btn{ border-color:rgba(255,255,255,.22); background:rgba(47,51,56,.72); }
+  html[data-theme="gray18"] .btn:hover{ border-color:rgba(255,255,255,.55); }
+  /* 按下态要显式还原：上面 .btn 的底/边优先级高于基础 .btn[aria-pressed]，
+     不能用 filter 补，直接用 gray18 的银灰令牌写回 */
+  html[data-theme="gray18"] .btn[aria-pressed="true"]{
+    color:#111111;
+    background:var(--cyan);
+    border-color:var(--cyan);
+  }
+  html[data-theme="gray18"] .tuner,
+  html[data-theme="gray18"] .angle{
+    border-color:rgba(255,255,255,.28);
+    background:linear-gradient(160deg, rgba(50,54,59,.97), rgba(42,46,50,.98));
+    box-shadow:0 16px 34px rgba(0,0,0,.55);
+  }
+  html[data-theme="gray18"] .trow{ border-top-color:rgba(255,255,255,.14); }
+  html[data-theme="gray18"] .tuner textarea{
+    color:rgba(236,240,246,.86);
+    background:rgba(34,38,43,.82);
+    border-color:rgba(255,255,255,.24);
+  }
+  html[data-theme="gray18"] .angle .arow input[type=number]{
+    background:rgba(34,38,43,.82);
+    border-color:rgba(255,255,255,.28);
+  }
+  html[data-theme="gray18"] .tuner input[type=range]::-webkit-slider-thumb{ background:#FFFFFF; }
+  html[data-theme="gray18"] .spec{ color:rgba(215,222,229,.55); }
+  html[data-theme="gray18"] .spec b{ color:rgba(255,255,255,.62); }
+  html[data-theme="gray18"] .ctrlsep{ background:rgba(255,255,255,.22); }
+
+  /* ---- 左右信息面板 ---- */
+  html[data-theme="gray18"] .sidepanel{
+    border-color:rgba(255,255,255,.28);
+    background:radial-gradient(circle at 50% 30%, rgba(50,54,59,.62), rgba(42,46,50,.42) 70%);
+  }
+  html[data-theme="gray18"] .sidepanel .sp-hd{ border-bottom-color:rgba(255,255,255,.14); }
+  html[data-theme="gray18"] .sidepanel .sp-item,
+  html[data-theme="gray18"] .sidepanel .sp-act{ border-color:rgba(255,255,255,.12); background:rgba(42,46,50,.42); }
+  html[data-theme="gray18"] .sidepanel .sp-item i.d1{ background:#F3F7FA; color:#F3F7FA; }
+  html[data-theme="gray18"] .sidepanel .sp-item i.d4{ background:#C9B8F0; color:#C9B8F0; }   /* 数据底座紫：统一到 gray18 语义紫 */
+  html[data-theme="gray18"] .sidepanel .sp-act i{ border-color:rgba(255,255,255,.36); background:rgba(255,255,255,.07); }
+  html[data-theme="gray18"] .sidepanel .sp-act.amber i{ border-color:rgba(232,197,143,.38); background:rgba(232,197,143,.08); }
+  html[data-theme="gray18"] .sidepanel .sp-act.red i{ border-color:rgba(255,145,153,.40); background:rgba(255,145,153,.08); }
+  html[data-theme="gray18"] .sidepanel .sp-foot{ border-top-color:rgba(255,255,255,.12); }
+
+  /* ---- 状态条（osbar 常隐 / stx 提示） ---- */
+  html[data-theme="gray18"] .osbar{
+    border-color:rgba(255,255,255,.16);
+    background:rgba(47,51,56,.72);
+    color:rgba(236,240,246,.55);
+  }
+  html[data-theme="gray18"] .osbar::before{ background:linear-gradient(90deg,transparent,rgba(255,255,255,.5)); }
+  html[data-theme="gray18"] .osbar::after{ background:linear-gradient(90deg,rgba(255,255,255,.5),transparent); }
+  html[data-theme="gray18"] .stx{ border-color:rgba(255,255,255,.4); background:rgba(42,46,50,.94); }
+  html[data-theme="gray18"] .stx.fail{ border-color:rgba(255,145,153,.6); }
+</style>
+<script>
+/* ===== 2026-12-14 · 主题跟随（gray18 起）：外壳跟宿主主题 =====
+   本页是 deck 里的 srcdoc iframe（同源）：读父文档 documentElement 的
+   data-theme 同步到自己的 <html>，载入即拉一次；宿主切主题时用
+   MutationObserver 再同步；window.parent 不可用 / 父文档未就绪 / 跨域时
+   全部静默，外壳退回自带深空蓝（不报错、不写 console）。 */
+(function () {
+  var docEl = document.documentElement;
+  var hostRoot = null;      /* 父文档 <html>；拿不到时保持 null */
+  var obs = null;
+  function apply(t) {
+    if (!t) return;
+    if (docEl.getAttribute('data-theme') !== t) docEl.setAttribute('data-theme', t);
+  }
+  function pull() {
+    try {
+      var d = parent.document.documentElement;
+      var t = d.getAttribute('data-theme') || '';
+      if (t) apply(t);
+      if (!hostRoot) { hostRoot = d; watch(); }
+    } catch (e) { /* 父文档不可用：静默 */ }
+  }
+  function watch() {
+    if (!hostRoot || obs) return;
+    try {
+      obs = new MutationObserver(function () { pull(); });
+      obs.observe(hostRoot, { attributes: true, attributeFilter: ['data-theme'] });
+    } catch (e) { obs = null; }
+  }
+  pull();
+  /* 父文档可能比本 iframe 晚就绪：前 2 秒补拉 8 次，建立观察后自动停 */
+  var n = 0;
+  var timer = setInterval(function () {
+    pull();
+    if (hostRoot || ++n >= 8) clearInterval(timer);
+  }, 250);
+  /* 兜底：宿主拿不到父文档时用 postMessage 推主题（与 deck.js 的 __pshHost 约定一致） */
+  window.addEventListener('message', function (e) {
+    var d = e && e.data;
+    if (d && d.__pshHost && d.type === 'theme' && d.theme) apply(String(d.theme));
+  }, false);
+})();
+</script>
+
+</head>
+<body data-flow="on" data-data="off">
+
+<div class="stage">
+
+  <header class="hud-top">
+    <div class="brand">
+      <div class="bar"></div>
+      <div class="txt">
+        <span class="en">SPACE OS</span>
+        <span class="cn">创作中枢</span>
+        <span class="sub">CREATION HUB · 独立外壳</span>
+      </div>
+    </div>
+    <div class="meta">
+      <span class="pill" id="statusPill" data-state="off"><i></i><span id="statusText">NOT CONNECTED</span></span>
+      <span class="note" id="statusNote">数据源未接入<br />DATA SOURCE NOT ATTACHED</span>
+      <span class="coords">
+        <span>AZ <b id="cAz">0</b>°</span>
+        <span>EL <b id="cEl">-25</b>°</span>
+        <span>RL <b id="cRl">-3</b>°</span>
+      </span>
+    </div>
+  </header>
+
+  <div class="rail" aria-hidden="true">
+    <div class="sigil"><b>AI ×<br />HUMAN</b></div>
+    <div class="motto">DATA DRIVES<br />CREATIVITY</div>
+  </div>
+
+  <div class="viewport" id="viewport">
+    <div class="world" id="world">
+
+      <div class="track">
+        <svg viewBox="0 0 100 100" aria-hidden="true">
+          <defs>
+            <linearGradient id="tg1" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0"   stop-color="#d8fbff" stop-opacity="0"/>
+              <stop offset=".16" stop-color="#d8fbff" stop-opacity=".9"/>
+              <stop offset=".44" stop-color="#4aa8ff" stop-opacity=".35"/>
+              <stop offset=".70" stop-color="#b49cff" stop-opacity=".9"/>
+              <stop offset="1"   stop-color="#d8fbff" stop-opacity="0"/>
+            </linearGradient>
+            <linearGradient id="tg2" x1="1" y1="0" x2="0" y2="1">
+              <stop offset="0"   stop-color="#b49cff" stop-opacity="0"/>
+              <stop offset=".28" stop-color="#b49cff" stop-opacity=".8"/>
+              <stop offset=".60" stop-color="#7ee8ff" stop-opacity="1"/>
+              <stop offset="1"   stop-color="#7ee8ff" stop-opacity="0"/>
+            </linearGradient>
+          </defs>
+          <circle cx="50" cy="50" r="48.4" fill="none" stroke="rgba(126,232,255,.20)" stroke-width="1" vector-effect="non-scaling-stroke"/>
+          <circle cx="50" cy="50" r="49.4" fill="none" stroke="rgba(126,232,255,.16)" stroke-width="1" stroke-dasharray="1.5 4" vector-effect="non-scaling-stroke"/>
+          <circle cx="50" cy="50" r="44.6" fill="none" stroke="url(#tg1)" stroke-width="20" opacity=".07" vector-effect="non-scaling-stroke"/>
+          <circle cx="50" cy="50" r="44.6" fill="none" stroke="url(#tg1)" stroke-width="9"  opacity=".16" vector-effect="non-scaling-stroke"/>
+          <circle cx="50" cy="50" r="44.6" fill="none" stroke="url(#tg1)" stroke-width="2.4" vector-effect="non-scaling-stroke"/>
+          <circle cx="50" cy="50" r="41.6" fill="none" stroke="url(#tg2)" stroke-width="1.4" opacity=".9" vector-effect="non-scaling-stroke"/>
+          <circle cx="50" cy="50" r="38.4" fill="none" stroke="rgba(126,232,255,.13)" stroke-width="1" vector-effect="non-scaling-stroke"/>
+          <circle cx="50" cy="50" r="44.6" fill="none" stroke="#eafdff" stroke-width="3" stroke-dasharray="7 300" stroke-dashoffset="-26" opacity=".85" vector-effect="non-scaling-stroke"/>
+          <circle cx="50" cy="50" r="44.6" fill="none" stroke="#eafdff" stroke-width="2" stroke-dasharray="4 300" stroke-dashoffset="-186" opacity=".55" vector-effect="non-scaling-stroke"/>
+        </svg>
+      </div>
+
+      <div class="platform"></div>
+      <div class="platform p2"></div>
+
+      <!-- 银河流星：4 颗，尺寸减半、同向绕行、转一段隐没再出现 -->
+      <div class="orbit" style="--rr:332px;--od:68s;--adir:normal;--td:1">
+        <i style="--a:0deg;--ms:7px;--mc:#7ee8ff;--ob:22s;--bd:0s"></i>
+      </div>
+      <div class="orbit" style="--rr:224px;--od:52s;--adir:normal;--td:1">
+        <i style="--a:120deg;--ms:5px;--mc:#b49cff;--ob:18s;--bd:2s"></i>
+      </div>
+      <div class="orbit" style="--rr:108px;--od:30s;--adir:normal;--td:1">
+        <i style="--a:250deg;--ms:6px;--mc:#ffd98a;--ob:16s;--bd:4s"></i>
+      </div>
+      <div class="orbit" style="--rr:69px;--od:16s;--adir:normal;--td:1">
+        <i style="--a:60deg;--ms:5px;--mc:#b5ead7;--ob:14s;--bd:1s"></i>
+      </div>
+
+      <!-- 资金核心：图里的中心 $，接入后点它开资金舱窗 -->
+      <div class="corewrap">
+      <div class="corebase" aria-hidden="true">
+        <div class="podium k1"></div>
+        <div class="podium k2"></div>
+        <div class="podium k3"></div>
+      </div>
+      <div class="core" id="core" role="button" tabindex="0" aria-haspopup="dialog"
+           aria-label="资金，数据未接入，打开舱窗">
+        <span class="dollar top">$</span>
+        <span class="slogan l" aria-hidden="true">想是问题</span>
+        <span class="slogan r" aria-hidden="true">做是答案</span>
+        <span class="core-money" id="coreMoney" hidden aria-hidden="true"></span>
+        <span class="core-cap l" aria-hidden="true">Become Your</span>
+        <span class="core-cap r" aria-hidden="true">Own Singularity</span>
+        <span class="core-metric" id="coreMetric" hidden></span>
+      </div>
+      </div>
+
+      <!-- 01 创作 -->
+      <!-- 01 创作 -->
+      <div class="slot" style="--base:-36deg;--padt:.152;--padb:.184;--lift:calc(var(--ico) * .184 - 5px);--d:0s">
+        <div class="beam"><i class="pkt"></i></div>
+        <div class="ped"><i class="base"></i><i class="top"></i><i class="sweep"></i></div>
+        <div class="bill">
+          <button class="node" data-key="创作" aria-haspopup="dialog" aria-label="创作，数据未接入，打开舱窗">
+            <span class="halo"></span>
+            <img class="ico" src="./assets/ico1.png" alt="" aria-hidden="true" loading="eager" />
+            <span class="metric" hidden></span>
+          </button>
+        </div>
+        <div class="chipw"><div class="card" data-slot="0" data-id="create"><span class="nframe" aria-hidden="true"></span><span class="en">CREATION</span><b class="idx">01</b><em class="nm">创作</em><span class="kpi"><b class="kv">—</b><span class="ku"></span><span class="ks"></span></span><span class="dline" hidden></span><span class="dot"></span></div></div>
+      </div>
+
+      <!-- 02 运营 -->
+      <div class="slot" style="--base:36deg;--padt:.131;--padb:.133;--lift:calc(var(--ico) * .133 - 5px);--d:.56s">
+        <div class="beam"><i class="pkt"></i></div>
+        <div class="ped"><i class="base"></i><i class="top"></i><i class="sweep"></i></div>
+        <div class="bill">
+          <button class="node" data-key="运营" aria-haspopup="dialog" aria-label="运营，数据未接入，打开舱窗">
+            <span class="halo"></span>
+            <img class="ico" src="./assets/ico2.png" alt="" aria-hidden="true" loading="eager" />
+            <span class="metric" hidden></span>
+          </button>
+        </div>
+        <div class="chipw"><div class="card" data-slot="1" data-id="ops"><span class="nframe" aria-hidden="true"></span><span class="en">OPERATION</span><b class="idx">02</b><em class="nm">运营</em><span class="kpi"><b class="kv">—</b><span class="ku"></span><span class="ks"></span></span><span class="dline" hidden></span><span class="dot"></span></div></div>
+      </div>
+
+      <!-- 03 定档 -->
+      <div class="slot" style="--base:108deg;--padt:.145;--padb:.129;--lift:calc(var(--ico) * .129 - 5px);--d:1.12s">
+        <div class="beam"><i class="pkt"></i></div>
+        <div class="ped"><i class="base"></i><i class="top"></i><i class="sweep"></i></div>
+        <div class="bill">
+          <button class="node" data-key="定档" aria-haspopup="dialog" aria-label="定档，数据未接入，打开舱窗">
+            <span class="halo"></span>
+            <img class="ico" src="./assets/ico3.png" alt="" aria-hidden="true" loading="eager" />
+            <span class="metric" hidden></span>
+          </button>
+        </div>
+        <div class="chipw"><div class="card" data-slot="2" data-id="booking"><span class="nframe" aria-hidden="true"></span><span class="en">SCHEDULING</span><b class="idx">03</b><em class="nm">定档</em><span class="kpi"><b class="kv">—</b><span class="ku"></span><span class="ks"></span></span><span class="dline" hidden></span><span class="dot"></span></div></div>
+      </div>
+
+      <!-- 04 拍摄 -->
+      <div class="slot" style="--base:180deg;--padt:.174;--padb:.176;--lift:calc(var(--ico) * .176 - 5px);--d:1.68s">
+        <div class="beam"><i class="pkt"></i></div>
+        <div class="ped"><i class="base"></i><i class="top"></i><i class="sweep"></i></div>
+        <div class="bill">
+          <button class="node" data-key="拍摄" aria-haspopup="dialog" aria-label="拍摄，数据未接入，打开舱窗">
+            <span class="halo"></span>
+            <img class="ico" src="./assets/ico4.png" alt="" aria-hidden="true" loading="eager" />
+            <span class="metric" hidden></span>
+          </button>
+        </div>
+        <div class="chipw"><div class="card" data-slot="3" data-id="shoot"><span class="nframe" aria-hidden="true"></span><span class="en">SHOOTING</span><b class="idx">04</b><em class="nm">拍摄</em><span class="kpi"><b class="kv">—</b><span class="ku"></span><span class="ks"></span></span><span class="dline" hidden></span><span class="dot"></span></div></div>
+      </div>
+
+      <!-- 05 后期 -->
+      <div class="slot" style="--base:252deg;--padt:.178;--padb:.168;--lift:calc(var(--ico) * .168 - 5px);--d:2.24s">
+        <div class="beam"><i class="pkt"></i></div>
+        <div class="ped"><i class="base"></i><i class="top"></i><i class="sweep"></i></div>
+        <div class="bill">
+          <button class="node" data-key="后期" aria-haspopup="dialog" aria-label="后期，数据未接入，打开舱窗">
+            <span class="halo"></span>
+            <img class="ico" src="./assets/ico5.png" alt="" aria-hidden="true" loading="eager" />
+            <span class="metric" hidden></span>
+          </button>
+        </div>
+        <div class="chipw"><div class="card" data-slot="4" data-id="post"><span class="nframe" aria-hidden="true"></span><span class="en">POST</span><b class="idx">05</b><em class="nm">后期</em><span class="kpi"><b class="kv">—</b><span class="ku"></span><span class="ks"></span></span><span class="dline" hidden></span><span class="dot"></span></div></div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- 2026-12-10 主理人：左侧数据底座 / 右侧今日动作（玻璃透明度 = 左侧 AI 圆章） -->
+  <aside class="sidepanel left" id="pillarPanel" aria-label="数据底座">
+    <div class="sp-hd"><span>DATA FOUNDATION</span><b>数据底座</b></div>
+    <div class="sp-list">
+      <div class="sp-item" data-pillar="leads"><i class="d1"></i><div><b>飞书客资表</b><span>—</span></div></div>
+      <div class="sp-item" data-pillar="orders"><i class="d2"></i><div><b>飞书档期表</b><span>—</span></div></div>
+      <div class="sp-item" data-pillar="retouch"><i class="d3"></i><div><b>修图进度</b><span>—</span></div></div>
+      <div class="sp-item" data-pillar="books"><i class="d4"></i><div><b>飞书账本</b><span>—</span></div></div>
+    </div>
+    <div class="sp-foot">同一份快照 · 只读</div>
+  </aside>
+  <aside class="sidepanel right" id="actionPanel" aria-label="今日动作">
+    <div class="sp-hd"><span>COMMAND</span><b>今日动作</b></div>
+    <div class="sp-list">
+      <div class="sp-act" data-act="create"><i>✎</i><div><b>发布</b><span>—</span></div><strong>—</strong></div>
+      <div class="sp-act" data-act="ops"><i>运</i><div><b>运营</b><span>—</span></div><strong>—</strong></div>
+      <div class="sp-act amber" data-act="connect"><i>C</i><div><b>沟通</b><span>—</span></div><strong>—</strong></div>
+      <div class="sp-act amber" data-act="post"><i>R</i><div><b>催图</b><span>—</span></div><strong>—</strong></div>
+      <div class="sp-act red" data-act="fund"><i>¥</i><div><b>催款</b><span>—</span></div><strong>—</strong></div>
+    </div>
+    <div class="sp-foot">点节点开舱窗</div>
+  </aside>
+
+  <div class="osbar">CREATION OS · SHELL v2.0 · NO DATA ATTACHED</div>
+
+  <footer class="hud-bottom">
+    <div class="ctrl" id="ctrlRow">
+      <!-- 2026-12-10 主理人：全屏/缩放/复位与自动环绕同一行，自动环绕这排在右边 -->
+      <div class="quickbar" id="quickbar" role="group" aria-label="全屏与驾驶舱缩放">
+        <button class="btn" id="btnFullInline" aria-pressed="false">全屏</button>
+        <button class="btn sq" id="qZoomOut" aria-label="缩小驾驶舱">−</button>
+        <span class="zoomval" id="qZoomVal">100%</span>
+        <button class="btn sq" id="qZoomIn" aria-label="放大驾驶舱">+</button>
+        <button class="btn sq" id="qReset" aria-label="复位视角">↺</button>
+      </div>
+      <span class="ctrlsep" aria-hidden="true"></span>
+      <button class="btn" id="btnSpin" aria-pressed="false">自动环绕</button>
+      <button class="btn" id="btnReset">复位视角</button>
+      <button class="btn" id="btnAngle" aria-pressed="false">自定义角度</button>
+      <button class="btn" id="btnFlow" aria-pressed="true">数据流</button>
+      <button class="btn" id="btnTuner" aria-pressed="false">调参</button>
+    </div>
+    <div class="rightbar">
+      <div class="spec">
+        <b>FROM IDEA TO ICON</b><br />
+        拖动任意方向 360° · 滚轮缩放 · CSS 3D + 渐变，无 WebGL / 无模糊滤镜
+      </div>
+    </div>
+  </footer>
+
+</div>
+
+
+
+<div class="tuner" id="tuner" hidden>
+  <div class="thd">
+    <h4>NODE TUNER</h4><span class="sp"></span>
+    <button class="btn sm" id="btnTunerReset">复位</button>
+    <button class="btn sm" id="btnTunerClose">收起</button>
+  </div>
+  <p class="tip">滑块只改 CSS 变量：节点尺寸挂在各自 <code>.slot</code>，<code>$</code> 挂在 <code>:root</code>。不产生业务数字，接入方仍走 setNode / setCore。底部 JSON 可直接复制给 hub 固化。</p>
+  <div id="tunerRows"></div>
+  <textarea id="tunerJson" readonly spellcheck="false" aria-label="当前参数 JSON"></textarea>
+</div>
+
+<div class="angle" id="anglePanel" hidden>
+  <div class="thd"><h4>CUSTOM ANGLE</h4><span class="sp"></span><button class="btn sm" id="angleClose">收起</button></div>
+  <p class="tip">航向 / 坡度 / 侧倾，应用后立即生效；复位视角回默认 45°（俯视） / -3°。</p>
+  <div class="arow"><span>航向</span><input type="number" id="aYaw" min="-180" max="180" step="1" aria-label="航向角度"><span>°</span></div>
+  <div class="arow"><span>坡度</span><input type="number" id="aPitch" min="-78" max="78" step="1" aria-label="坡度角度"><span>°</span></div>
+  <div class="arow"><span>侧倾</span><input type="number" id="aRoll" min="-45" max="45" step="1" aria-label="侧倾角度"><span>°</span></div>
+  <div class="arow"><button class="btn sm" id="angleApply">应用</button></div>
+</div>
+
+<div class="stx" id="stx" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  var world    = document.getElementById('world');
+  var viewport = document.getElementById('viewport');
+  var core     = document.getElementById('core');
+  var cAz      = document.getElementById('cAz');
+  var cEl      = document.getElementById('cEl');
+  var cRl      = document.getElementById('cRl');
+  var btnSpin  = document.getElementById('btnSpin');
+  var btnReset = document.getElementById('btnReset');
+  var btnFlow  = document.getElementById('btnFlow');
+
+  var ry = 0, rx = -45, rz = -3, RX0 = -45, RZ0 = -3, RXM = 78, RZM = 45;
+  var spinZ = 0;
+  var spinning = false, dragging = false;
+  /* 2026-12-11 主理人：标准 = 0.6×（0.072/帧）；鼠标快速晃动恢复到 0.12；静止满 1 分钟降到 0.03 */
+  var lastInputAt = performance.now(), SPIN_FAST = 0.12, SPIN_STANDARD = 0.072, SPIN_DEEP = 0.03;
+  var lastPt = null, fastUntil = 0;
+  ['pointerdown','wheel','keydown','touchstart'].forEach(function (ev) {
+    window.addEventListener(ev, function () { lastInputAt = performance.now(); }, { passive: true });
+  });
+  window.addEventListener('pointermove', function (e) {
+    var now = performance.now();
+    lastInputAt = now;
+    if (lastPt) {
+      var dt = Math.max(1, now - lastPt.t);
+      var dist = Math.hypot(e.clientX - lastPt.x, e.clientY - lastPt.y);
+      if (dist / dt > 1.5) fastUntil = now + 2000;   /* 快速晃动：临时回到 0.12，2s 后回落 */
+    }
+    lastPt = { x: e.clientX, y: e.clientY, t: now };
+  }, { passive: true });
+  function idleMs() { return performance.now() - lastInputAt; }
+  function spinSpeedAt(ms) { return ms > 60000 ? SPIN_DEEP : (performance.now() < fastUntil ? SPIN_FAST : SPIN_STANDARD); }
+  function spinSpeed() { return spinSpeedAt(idleMs()); }
+  var lastX = 0, lastY = 0, vx = 0, vy = 0;
+  var rafId = 0, inertia = false, animating = false;
+  var dragMoved = false, dragStartX = 0, dragStartY = 0;
+
+  function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+  function norm360(a) { a = a % 360; if (a > 180) a -= 360; if (a < -180) a += 360; return a; }
+
+  function render() {
+    world.style.setProperty('--ry', ry.toFixed(2) + 'deg');
+    world.style.setProperty('--rx', rx.toFixed(2) + 'deg');
+    world.style.setProperty('--rz', rz.toFixed(2) + 'deg');
+    cAz.textContent = norm360(ry).toFixed(0);
+    cEl.textContent = rx.toFixed(0);
+    cRl.textContent = rz.toFixed(0);
+  }
+
+  viewport.addEventListener('dragstart', function (e) { e.preventDefault(); });
+
+  viewport.addEventListener('pointerdown', function (e) {
+    /* 2026-12-14 主理人：点击不该停转、也不该吞掉节点/卡片的 click。
+       → cancel 后必须把 rafId 清零（否则 endDrag 的 if(!rafId) 永远不重启）；
+       → pointer capture 延后到「真的拖动超过 4px」再捕获，快速点击不捕获，
+         否则 Chrome 会把 click 重定向到 viewport，图标/卡片点不动。 */
+    dragging = true; inertia = false; dragMoved = false;
+    dragStartX = e.clientX; dragStartY = e.clientY;
+    cancelAnimationFrame(rafId); rafId = 0; animating = false;
+    lastX = e.clientX; lastY = e.clientY; vx = 0; vy = 0;
+  });
+
+  viewport.addEventListener('pointermove', function (e) {
+    if (!dragging) return;
+    if (!dragMoved) {
+      dragMoved = (Math.abs(e.clientX - dragStartX) + Math.abs(e.clientY - dragStartY)) > 4;
+      if (!dragMoved) return;
+      viewport.classList.add('dragging');
+      try { viewport.setPointerCapture(e.pointerId); } catch (err) {}
+      lastX = e.clientX; lastY = e.clientY;
+      return;
+    }
+    var dx = e.clientX - lastX, dy = e.clientY - lastY;
+    lastX = e.clientX; lastY = e.clientY;
+    if (e.shiftKey || e.altKey) {
+      /* 左右上下的侧倾：按住 Shift/Alt 横拖。没这条就永远只能调正面坡度 */
+      rz = clamp(rz + dx * 0.24, -RZM, RZM);
+    } else {
+      ry += dx * 0.34;
+    }
+    rx = clamp(rx - dy * 0.26, -RXM, RXM);
+    vx = dx * 0.34; vy = -dy * 0.26;
+    render();
+  });
+
+  function endDrag() {
+    if (!dragging) return;
+    dragging = false;
+    viewport.classList.remove('dragging');
+    /* 松手不冻结：甩动余速带进自动环绕，衰减完就继续匀速绕下去 */
+    spinning = true;
+    btnSpin.setAttribute('aria-pressed', 'true');
+    animating = true;
+    rafId = requestAnimationFrame(tick);
+  }
+  viewport.addEventListener('pointerup', endDrag);
+  viewport.addEventListener('pointercancel', endDrag);
+  viewport.addEventListener('pointerleave', endDrag);
+
+  function coast() {
+    if (!inertia) { animating = false; return; }
+    vx *= 0.93; vy *= 0.93;
+    ry += vx;
+    rx = clamp(rx + vy, -RXM, RXM);
+    render();
+    if (Math.abs(vx) < 0.05 && Math.abs(vy) < 0.05) { inertia = false; animating = false; return; }
+    rafId = requestAnimationFrame(coast);
+  }
+
+  viewport.addEventListener('wheel', function (e) {
+    e.preventDefault();
+    spinZ = clamp(spinZ + e.deltaY * 0.6, -700, 900);
+    viewport.style.perspective = (1500 + spinZ) + 'px';
+  }, { passive: false });
+
+  window.addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowLeft')  { ry -= 8; render(); }
+    if (e.key === 'ArrowRight') { ry += 8; render(); }
+    if (e.key === 'q' || e.key === 'Q') { rz = clamp(rz - 3, -RZM, RZM); render(); }
+    if (e.key === 'e' || e.key === 'E') { rz = clamp(rz + 3, -RZM, RZM); render(); }
+    if (e.key === 'ArrowUp')    { rx = clamp(rx - 6, -RXM, RXM); render(); }
+    if (e.key === 'ArrowDown')  { rx = clamp(rx + 6, -RXM, RXM); render(); }
+  });
+
+  function tick() {
+    if (!spinning) { animating = false; rafId = 0; return; }
+    if (Math.abs(vx) > 0.05) { ry += vx; vx *= 0.90; }
+    ry -= spinSpeed();
+    if (rx > RX0) rx -= 0.06;
+    if (rx < RX0) rx += 0.06;
+    render();
+    rafId = requestAnimationFrame(tick);
+  }
+  btnSpin.addEventListener('click', function () {
+    spinning = !spinning; inertia = false;
+    cancelAnimationFrame(rafId); animating = spinning;
+    btnSpin.setAttribute('aria-pressed', String(spinning));
+    if (spinning) rafId = requestAnimationFrame(tick);
+  });
+
+  /* ---- 选中 ---- */
+  var nodes = Array.prototype.slice.call(document.querySelectorAll('.node'));
+  var selectHooks = [];
+
+  function setActive(i) {
+    nodes.forEach(function (n) { n.classList.remove('active'); });
+    core.classList.remove('active');
+    if (i === -1) core.classList.add('active');
+    else if (nodes[i]) nodes[i].classList.add('active');
+  }
+  function clearActive() {
+    nodes.forEach(function (n) { n.classList.remove('active'); });
+    core.classList.remove('active');
+  }
+  btnFlow.addEventListener('click', function () {
+    window.CreationOS.setFlow(document.body.getAttribute('data-flow') === 'off' ? 'on' : 'off');
+  });
+
+  btnReset.addEventListener('click', function () {
+    spinning = false; inertia = false;
+    cancelAnimationFrame(rafId); animating = false;
+    btnSpin.setAttribute('aria-pressed', 'false');
+    ry = 0; rx = RX0; rz = RZ0; spinZ = 0;
+    viewport.style.perspective = '1500px';
+    render();
+    clearActive();
+  });
+
+  function emit(i, el) {
+    setActive(i);
+    selectHooks.forEach(function (fn) { try { fn(i, el); } catch (err) {} });
+  }
+  nodes.forEach(function (node, i) {
+    node.addEventListener('click', function (e) { e.stopPropagation(); emit(i, node); });
+    /* 2026-12-14 主理人：点节点面板（卡片/名称块）也要开子面板，与点图标同一入口 */
+    var slot = node.closest ? node.closest('.slot') : null;
+    var card = slot && slot.querySelector('.card');
+    if (card) card.addEventListener('click', function (e) { e.stopPropagation(); emit(i, node); });
+  });
+  /* 悬停用 JS 再打一个 .lit 类：:hover 无法被合成事件触发，
+     只靠 CSS 的话「悬停发光」这条永远测不到，出了 bug 也不知道。 */
+  function bindLit(el){
+    el.addEventListener('mouseenter', function () { el.classList.add('lit'); });
+    el.addEventListener('mouseleave', function () { el.classList.remove('lit'); });
+    el.addEventListener('pointerleave', function () { el.classList.remove('lit'); });
+  }
+  nodes.forEach(bindLit); bindLit(core);
+
+  core.addEventListener('click', function (e) { e.stopPropagation(); emit(-1, core); });
+  core.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); emit(-1, core); }
+  });
+
+  /* ---- 数据写入（外壳不自己造数字） ---- */
+  var statusPill = document.getElementById('statusPill');
+  var statusText = document.getElementById('statusText');
+  var statusNote = document.getElementById('statusNote');
+  var coreMetric = document.getElementById('coreMetric');
+  var caps = core.querySelectorAll('.core-cap');   /* 标语左右两半 */
+
+  function applyMetric(el, m) {
+    if (!m || m.text == null || m.text === '') {
+      el.hidden = true; el.textContent = ''; el.removeAttribute('data-sev');
+      return;
+    }
+    el.textContent = String(m.text);
+    if (m.sev) el.setAttribute('data-sev', String(m.sev)); else el.removeAttribute('data-sev');
+    el.hidden = false;
+  }
+
+  /* ---- 尺寸/字体状态：面板与接入方共用的唯一真源 ---- */
+  var NODE_DEF = { ico:90, fs:13.5, fw:600 };
+  var CORE_DEF = { fs:186, fw:800, slog:13 };
+  var NODE_STYLE = [0, 1, 2, 3, 4].map(function () { return { ico:NODE_DEF.ico, fs:NODE_DEF.fs, fw:NODE_DEF.fw }; });
+  var CORE_STYLE = { fs:CORE_DEF.fs, fw:CORE_DEF.fw, slog:CORE_DEF.slog };
+  var rootEl = document.documentElement;
+
+  function applyNode(i) {
+    var st = nodes[i].closest('.slot'), v = NODE_STYLE[i];
+    /* --billY / --chipY / --ped / --billZ 都声明在 .slot 上，会跟着 --ico 重算；
+       写在 :root 的派生变量吃不到这里的覆盖，这是 per-node 尺寸能各自独立的前提 */
+    st.style.setProperty('--ico', v.ico + 'px');
+    st.style.setProperty('--chipFs', v.fs + 'px');
+    st.style.setProperty('--chipFw', v.fw);
+    var card = document.querySelector('.card[data-slot="' + i + '"]');
+    if (card) { card.style.setProperty('--chipFs', v.fs + 'px'); card.style.setProperty('--chipFw', v.fw); }
+  }
+  function applyCore() {
+    rootEl.style.setProperty('--dollarFs', CORE_STYLE.fs + 'px');
+    rootEl.style.setProperty('--dollarFw', CORE_STYLE.fw);
+    rootEl.style.setProperty('--slogFs', CORE_STYLE.slog + 'px');
+  }
+
+  window.CreationOS = {
+    version: '2.0',
+    nodes: nodes,
+    setNode: function (i, cfg) {
+      var el = nodes[i];
+      if (!el || !cfg) return false;
+      var q = function (sel) { return el.querySelector(sel); };
+      var chip = document.querySelector('.card[data-slot="' + i + '"]');
+      if (cfg.name && chip) chip.querySelector('em').textContent = String(cfg.name);
+      if (cfg.sub  && chip) chip.querySelector('.en').textContent = String(cfg.sub);
+      if (cfg.idx  && chip) chip.querySelector('b').textContent = String(cfg.idx);
+      if (cfg.icon) q('.ico').src = cfg.icon;
+      if (cfg.key) el.dataset.key = String(cfg.key);
+      if ('metric' in cfg) applyMetric(q('.metric'), cfg.metric);
+      var dl = chip && chip.querySelector('.dline');
+      if (dl) {
+        if ('data' in cfg) {
+          var txt = cfg.data == null ? '' : String(cfg.data).slice(0, 60);
+          dl.textContent = txt; dl.hidden = txt === '';
+        }
+      }
+      el.setAttribute('aria-label',
+        (cfg.name || cfg.key || el.dataset.key || '节点') + '，' +
+        (cfg.metric && cfg.metric.text ? cfg.metric.text : '数据未接入') + '，打开舱窗');
+      return true;
+    },
+    setCore: function (cfg) {
+      if (!cfg) return false;
+      if ('metric' in cfg) applyMetric(coreMetric, cfg.metric);
+      if ('money' in cfg) {
+        var cm = document.getElementById('coreMoney');
+        var t = cfg.money == null ? '' : String(cfg.money).slice(0, 40);
+        cm.textContent = t; cm.hidden = t === '';
+      }
+      if (cfg.label) {
+        var wd = String(cfg.label).trim().split(/\s+/), mid = Math.ceil(wd.length / 2);
+        caps[0].textContent = wd.slice(0, mid).join(' ');
+        caps[1].textContent = wd.slice(mid).join(' ');
+      }
+      core.setAttribute('aria-label',
+        '资金，' + (cfg.metric && cfg.metric.text ? cfg.metric.text : '数据未接入') + '，打开舱窗');
+      return true;
+    },
+    setStatus: function (cfg) {
+      if (!cfg) return false;
+      var st = cfg.state || 'off';
+      statusPill.setAttribute('data-state', st);
+      statusText.textContent = String(cfg.text || (st === 'on' ? 'ONLINE' : 'NOT CONNECTED'));
+      if (cfg.note != null) statusNote.innerHTML = String(cfg.note);
+      return true;
+    },
+    select: function (i) {
+      if (i === -1) { emit(-1, core); return true; }
+      if (!nodes[i]) return false;
+      emit(i, nodes[i]);
+      return true;
+    },
+    rotateTo: function (yaw, pitch, roll) {
+      if (typeof yaw === 'number') ry = yaw;
+      if (typeof pitch === 'number') rx = clamp(pitch, -RXM, RXM);
+      if (typeof roll === 'number') rz = clamp(roll, -RZM, RZM);
+      render();
+    },
+    getView: function () { return { ry: ry, rx: rx, rz: rz, zoom: spinZ }; },
+    setSpin: function (on) {
+      on = !!on;
+      if (on !== spinning) btnSpin.click();
+      return spinning;
+    },
+    onSelect: function (fn) { if (typeof fn === 'function') selectHooks.push(fn); },
+    setFlow: function (mode) {
+      var off = (mode === 'off');
+      document.body.setAttribute('data-flow', off ? 'off' : 'on');
+      btnFlow.setAttribute('aria-pressed', String(!off));
+      return off ? 'off' : 'on';
+    },
+    setNodeStyle: function (i, cfg) {
+      var v = NODE_STYLE[i];
+      if (!v || !cfg) return false;
+      if (cfg.ico) v.ico = Math.round(clamp(cfg.ico, 60, 260));
+      if (cfg.fs)  v.fs  = Math.round(clamp(cfg.fs, 8, 30));
+      if (cfg.fw)  v.fw  = Math.round(clamp(cfg.fw, 300, 900) / 50) * 50;
+      applyNode(i);
+      return true;
+    },
+    setCoreStyle: function (cfg) {
+      if (!cfg) return false;
+      if (cfg.fs)   CORE_STYLE.fs   = Math.round(clamp(cfg.fs, 90, 320));
+      if (cfg.fw)   CORE_STYLE.fw   = Math.round(clamp(cfg.fw, 300, 900) / 50) * 50;
+      if (cfg.slog) CORE_STYLE.slog = Math.round(clamp(cfg.slog, 7, 24));
+      applyCore();
+      return true;
+    },
+    getStyle: function () {
+      return {
+        nodes: NODE_STYLE.map(function (v) { return { ico:v.ico, fs:v.fs, fw:v.fw }; }),
+        core:  { fs:CORE_STYLE.fs, fw:CORE_STYLE.fw, slog:CORE_STYLE.slog }
+      };
+    },
+    resetStyle: function () {
+      NODE_STYLE = [0, 1, 2, 3, 4].map(function () { return { ico:NODE_DEF.ico, fs:NODE_DEF.fs, fw:NODE_DEF.fw }; });
+      CORE_STYLE = { fs:CORE_DEF.fs, fw:CORE_DEF.fw, slog:CORE_DEF.slog };
+      for (var i = 0; i < 5; i++) applyNode(i);
+      applyCore();
+      return true;
+    },
+    debug: { isAnimating: function () { return animating; }, isSpinning: function () { return spinning; }, defaultPitch: function () { return RX0; }, defaultRoll: function () { return RZ0; }, idleMs: idleMs, spinSpeed: spinSpeed, spinSpeedAt: spinSpeedAt }
+  };
+
+  /* ---- 调参面板：只是上面那套 API 的一张皮 ---- */
+  var tuner = document.getElementById('tuner');
+  var tunerRows = document.getElementById('tunerRows');
+  var tunerJson = document.getElementById('tunerJson');
+  var btnTuner = document.getElementById('btnTuner');
+  var NODE_NAMES = ['01 创作', '02 运营', '03 定档', '04 拍摄', '05 后期'];
+
+  function dumpStyle() { tunerJson.value = JSON.stringify(window.CreationOS.getStyle()); }
+
+  function trow(title, items) {
+    var box = document.createElement('div'); box.className = 'trow';
+    var hd = document.createElement('div'); hd.className = 'tn'; hd.innerHTML = title;
+    box.appendChild(hd);
+    items.forEach(function (it) {
+      var line = document.createElement('label'); line.className = 'tctl';
+      var lb = document.createElement('span'); lb.textContent = it[0];
+      var ip = document.createElement('input');
+      ip.type = 'range'; ip.min = it[1]; ip.max = it[2]; ip.step = it[3]; ip.value = it[4];
+      ip.setAttribute('aria-label', title.replace(/<[^>]+>/g, '') + ' ' + it[0]);
+      var out = document.createElement('em'); out.textContent = it[4];
+      ip.addEventListener('input', function () {
+        out.textContent = ip.value; it[5](parseFloat(ip.value)); dumpStyle();
+      });
+      line.appendChild(lb); line.appendChild(ip); line.appendChild(out);
+      box.appendChild(line);
+    });
+    tunerRows.appendChild(box);
+  }
+
+  function buildTuner() {
+    tunerRows.innerHTML = '';
+    trow('<i>VIEW</i>视角', [
+      ['航向', -180, 180, 1, Math.round(norm360(ry)), function (x) { window.CreationOS.rotateTo(x, null, null); }],
+      ['坡度', -RXM, RXM, 1, Math.round(rx), function (x) { window.CreationOS.rotateTo(null, x, null); }],
+      ['侧倾', -RZM, RZM, 1, Math.round(rz), function (x) { window.CreationOS.rotateTo(null, null, x); }]
+    ]);
+    NODE_NAMES.forEach(function (nm, i) {
+      var v = NODE_STYLE[i];
+      trow('<i>' + nm.slice(0, 2) + '</i>' + nm.slice(2), [
+        ['尺寸', 80, 240, 2, v.ico, function (x) { window.CreationOS.setNodeStyle(i, { ico:x }); }],
+        ['字号', 9, 28, 1, v.fs, function (x) { window.CreationOS.setNodeStyle(i, { fs:x }); }],
+        ['字重', 300, 900, 50, v.fw, function (x) { window.CreationOS.setNodeStyle(i, { fw:x }); }]
+      ]);
+    });
+    trow('<i>06</i>资金 $', [
+      ['字号', 90, 320, 2, CORE_STYLE.fs, function (x) { window.CreationOS.setCoreStyle({ fs:x }); }],
+      ['字重', 300, 900, 50, CORE_STYLE.fw, function (x) { window.CreationOS.setCoreStyle({ fw:x }); }],
+      ['标语', 7, 24, 1, CORE_STYLE.slog, function (x) { window.CreationOS.setCoreStyle({ slog:x }); }]
+    ]);
+    dumpStyle();
+  }
+
+  btnTuner.addEventListener('click', function () {
+    var open = tuner.hidden;
+    tuner.hidden = !open;
+    btnTuner.setAttribute('aria-pressed', open ? 'true' : 'false');
+    if (open) buildTuner();
+  });
+  document.getElementById('btnTunerClose').addEventListener('click', function () {
+    tuner.hidden = true; btnTuner.setAttribute('aria-pressed', 'false');
+  });
+  document.getElementById('btnTunerReset').addEventListener('click', function () {
+    window.CreationOS.resetStyle();
+    window.CreationOS.rotateTo(0, RX0, RZ0);
+    buildTuner();
+  });
+
+  /* ---- 2026-12-10：缩放 80–130% / 全屏 / 自定义角度 ----
+     缩放与全屏按钮由 deck 右下角 dock 统一驱动（与其他形态同一套），这里只提供 API。 */
+  var zoomPct = 100;
+  function applyZoom(v) {
+    zoomPct = clamp(Math.round(v / 5) * 5, 80, 130);
+    rootEl.style.setProperty('--zoom', (zoomPct / 100).toFixed(2));
+    return zoomPct;
+  }
+  function syncFullUI(on) {
+    if (btnFullInline) {
+      btnFullInline.textContent = on ? '退出全屏' : '全屏';
+      btnFullInline.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+  }
+  /* 2026-12-10：全屏必须由 deck 页面执行——舱窗在父页，iframe 全屏会把舱窗盖住 */
+  function toggleFullscreen() {
+    var pdoc = (parent && parent !== window && parent.document) ? parent.document : document;
+    try {
+      if (pdoc.fullscreenElement) {
+        var q = pdoc.exitFullscreen(); if (q && q.catch) q.catch(function () {});
+      } else if (pdoc.documentElement.requestFullscreen) {
+        var r = pdoc.documentElement.requestFullscreen();
+        if (r && r.catch) r.catch(function () { try { parent.postMessage({ __qoder: true, action: 'fullscreenRequest' }, '*'); } catch (e) {} });
+      }
+    } catch (e) {
+      try { parent.postMessage({ __qoder: true, action: 'fullscreenRequest' }, '*'); } catch (e2) {}
+    }
+  }
+  var btnFullInline = document.getElementById('btnFullInline');
+  var qZoomVal = document.getElementById('qZoomVal');
+  function syncZoomUI() { if (qZoomVal) qZoomVal.textContent = zoomPct + '%'; }
+  var qIn = document.getElementById('qZoomIn'), qOut = document.getElementById('qZoomOut'), qReset = document.getElementById('qReset');
+  if (qIn) qIn.addEventListener('click', function () { applyZoom(zoomPct + 5); syncZoomUI(); });
+  if (qOut) qOut.addEventListener('click', function () { applyZoom(zoomPct - 5); syncZoomUI(); });
+  if (qReset) qReset.addEventListener('click', function () { resetView(); syncZoomUI(); });
+  if (qZoomVal) qZoomVal.addEventListener('click', function () { applyZoom(100); syncZoomUI(); });
+  document.addEventListener('fullscreenchange', function () {
+    syncZoomUI();
+    if (document.fullscreenElement) syncFullUI(true);   /* 兜底：iframe 自身全屏 */
+  });
+  window.addEventListener('message', function (e) {
+    var d = e.data;
+    if (!d || !d.__qoderHost) return;
+    if (d.type === 'fullscreen') syncFullUI(!!d.on);
+    if (d.type === 'data') document.body.setAttribute('data-data', d.on === false ? 'off' : 'on');
+    if (d.type === 'spin') { var want = d.on !== false; if (want !== spinning) btnSpin.click(); }
+  });
+  if (btnFullInline) btnFullInline.addEventListener('click', toggleFullscreen);
+  function resetView() {
+    applyZoom(100);
+    window.CreationOS.rotateTo(0, RX0, RZ0);
+  }
+  window.CreationOS.setZoom = function (p) { return applyZoom(p); };
+  window.CreationOS.getZoom = function () { return zoomPct; };
+  window.CreationOS.resetView = function () { resetView(); return true; };
+  window.CreationOS.toggleFullscreen = function () { toggleFullscreen(); return true; };
+
+  var anglePanel = document.getElementById('anglePanel');
+  var btnAngle = document.getElementById('btnAngle');
+  function syncAngle() {
+    var v = window.CreationOS.getView();
+    document.getElementById('aYaw').value = Math.round(norm360(v.ry));
+    document.getElementById('aPitch').value = Math.round(v.rx);
+    document.getElementById('aRoll').value = Math.round(v.rz);
+  }
+  btnAngle.addEventListener('click', function () {
+    var open = anglePanel.hidden;
+    anglePanel.hidden = !open;
+    btnAngle.setAttribute('aria-pressed', open ? 'true' : 'false');
+    if (open) syncAngle();
+  });
+  document.getElementById('angleClose').addEventListener('click', function () {
+    anglePanel.hidden = true;
+    btnAngle.setAttribute('aria-pressed', 'false');
+  });
+  document.getElementById('angleApply').addEventListener('click', function () {
+    var y = parseFloat(document.getElementById('aYaw').value);
+    var p = parseFloat(document.getElementById('aPitch').value);
+    var r = parseFloat(document.getElementById('aRoll').value);
+    window.CreationOS.rotateTo(
+      isFinite(y) ? y : null,
+      isFinite(p) ? clamp(p, -RXM, RXM) : null,
+      isFinite(r) ? clamp(r, -RZM, RZM) : null
+    );
+    syncAngle();
+  });
+
+  render();
+
+  /* 视角深链：?view=yaw,pitch[,roll]（截图取证与接入方定位用） */
+  var vm = /[?&]view=(-?[\d.]+),(-?[\d.]+)(?:,(-?[\d.]+))?/.exec(location.search);
+  if (vm) window.CreationOS.rotateTo(parseFloat(vm[1]), parseFloat(vm[2]), vm[3] === undefined ? null : parseFloat(vm[3]));
+
+  /* 焦点预置：?focus=0..4，必须在 faces 探针之前，否则量不到分级填充 */
+  var fm = /[?&]focus=(\d)/.exec(location.search);
+  if (fm) window.CreationOS.select(parseInt(fm[1], 10));
+
+  /* ?tuner=1：直接展开调参面板，供截图验收 */
+  if (/[?&]tuner=1/.test(location.search)) btnTuner.click();
+
+  /* ?lit=1：把 01 节点和 $ 核心钉在发光态，供截图验收（:hover 没法用 URL 触发） */
+  if (/[?&]lit=1/.test(location.search)) { nodes[0].classList.add('lit'); core.classList.add('lit'); }
+
+  /* 默认自动环绕：进 Qoder 就转，不用手点（2026-12-11 主理人）；?spin=0 可关 */
+  if (!/[?&]spin=0/.test(location.search)) btnSpin.click();
+
+  /* 填充面探针：?faces=1 统计 .world 里带背景的元素个数与总面积（px²），
+     用来验证「改成线条」是不是真的减少了着色面积 */
+  if (/[?&]faces=1/.test(location.search)) {
+    var fs = [], ar = 0, big = 0;
+    var paint = function (c) {
+      if (!c) return false;
+      if (c.webkitBackgroundClip === 'text' || c.backgroundClip === 'text') return false;
+      var g = c.backgroundImage && c.backgroundImage.indexOf('gradient') >= 0;
+      var f = c.backgroundColor && c.backgroundColor !== 'rgba(0, 0, 0, 0)';
+      return !!(g || f);
+    };
+    Array.prototype.forEach.call(document.querySelectorAll('.world *'), function (el) {
+      var r = el.getBoundingClientRect();
+      [['', getComputedStyle(el), r.width * r.height],
+       ['::before', getComputedStyle(el, '::before'), 0],
+       ['::after', getComputedStyle(el, '::after'), 0]]
+      .forEach(function (pair) {
+        var c = pair[1];
+        if (!paint(c)) return;
+        // 伪元素要用它自己的尺寸，套父元素矩形会把 64px 的小团算成 36k 的大盘
+        var box = pair[2];
+        if (pair[0]) {
+          var pw = parseFloat(c.width), ph = parseFloat(c.height);
+          if (!(pw > 0 && ph > 0)) return;   // auto 尺寸的量不到，跳过并在此说明
+          box = pw * ph;
+        }
+        var a2 = Math.round(box);
+        ar += a2; fs.push((el.className || el.tagName) + pair[0] + ':' + a2);
+        if (a2 > 20000) big++;
+      });
+    });
+    document.title = 'FONTS n=' + fs.length + ' big=' + big + ' area=' + ar + ' [' + fs.join(' ') + ']';
+  }
+
+  /* 位置探针：?pos=1 把五个浮雕的屏幕中心 X 打进标题，用来实测旋转方向 */
+  /* 逐字矩形：量可见字的内侧边缘，不看含尾随空格的盒子 */
+  function charRect(el, i) {
+    var t = el.firstChild, rg = document.createRange();
+    rg.setStart(t, i); rg.setEnd(t, i + 1);
+    return rg.getBoundingClientRect();
+  }
+  function slogGap() {
+    var d = document.querySelector('.dollar.top').getBoundingClientRect();
+    var dcx = d.left + d.width / 2;
+    var L = document.querySelector('.slogan.l'), R = document.querySelector('.slogan.r');
+    var lIn = charRect(L, L.textContent.length - 1).right;
+    var rIn = charRect(R, 0).left;
+    return { gl: dcx - lIn, gr: rIn - dcx };
+  }
+  window.CreationOS.debug.slogGap = slogGap;   /* 自测脚本在另一个 IIFE，必须显式暴露 */
+
+  if (/[?&]slog=1/.test(location.search)) {
+    var g = slogGap();
+    document.title = 'SLOG 左间距=' + g.gl.toFixed(1) + ' 右间距=' + g.gr.toFixed(1) +
+      ' 差=' + Math.abs(g.gl - g.gr).toFixed(1);
+  }
+
+  if (/[?&]pos=1/.test(location.search)) {
+    var xs = nodes.map(function (n, i) {
+      var r = n.getBoundingClientRect();
+      return i + ':' + Math.round(r.left + r.width / 2);
+    });
+    document.title = 'POS ry=' + Math.round(window.CreationOS.getView().ry) + ' ' + xs.join(' ');
+  }
+})();
+</script>
+
+<script>
+/* ============================================================================
+   Qoder 接入适配层（2026-12-10 · 接中台真实数据）
+   ----------------------------------------------------------------------------
+   · 数据只来自宿主注入的 __QODER_BOOT__（console.js 的 deckModules() + deckMeta()），
+     本层不 fetch、不造数、不写回。
+   · 只调用外壳公开 API：setNode / setCore / setStatus / onSelect。
+   · 左下角功能区的四个按钮（#btnSpin / #btnReset / #btnFlow / #btnTuner）
+     位置、交互、可用性一律不动 —— 本层不碰它们的 DOM 与事件。
+   · 独立打开（无 boot）时行为与外壳 v2.0 一致：NOT CONNECTED + 零业务数字。
+   · 数据用 setTimeout 0 延后写入：?selftest=1 的「零业务数字」基线断言先跑完，
+     保证 71/71 在任何打开方式下都不被真实数据破坏。
+   ========================================================================== */
+(function () {
+  var OS = window.CreationOS;
+  if (!OS) return;
+  var TRACK = ['create', 'ops', 'booking', 'shoot', 'post'];
+  /* deck 的 sev 词表：danger / warn / ok；外壳只认 warn / risk（其余留默认青） */
+  var SEV = { danger: 'risk', bad: 'risk', risk: 'risk', warn: 'warn' };
+  function sev(s) { return SEV[s] || ''; }
+
+  /* 2026-12-10 主理人：最小号说明文字不加标点/符号，只留一排纯文字 */
+  function plainText(v) {
+    return String(v == null ? '' : v)
+      .replace(/（[^）]*）/g, ' ')
+      .replace(/\([^)]*\)/g, ' ')
+      .replace(/[·•]/g, ' ')
+      .replace(/[¥￥]/g, ' ')
+      .replace(/[，,、：:；;。！!？?]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+  function apply(boot) {
+    if (!boot || !boot.modules) return false;
+    var mods = boot.modules;
+    TRACK.forEach(function (id, i) {
+      var m = mods[id];
+      if (!m) return;
+      OS.setNode(i, {
+        name: m.name,
+        sub: m.en,
+        idx: m.idx,
+        key: id,
+        metric: m.pill ? { text: m.pill, sev: sev(m.sev) } : null,
+        data: plainText(m.sub)      /* 最小号说明：纯文字，无标点/符号 */
+      });
+      /* 面板 = 手动形态同款卡：kpi 三段（数字/单位/说明）+ 状态点 */
+      var chip = document.querySelector('.card[data-slot="' + i + '"]');
+      if (chip) {
+        var k = (m.kpis || [])[0];
+        if (k) {
+          var kp = chip.querySelector('.kpi');
+          if (kp) {
+            kp.querySelector('.kv').textContent = k[0] == null ? '—' : String(k[0]);
+            kp.querySelector('.ku').textContent = k[1] == null ? '' : String(k[1]);
+            kp.querySelector('.ks').textContent = k[2] == null ? '' : String(k[2]);
+            var kc = { amber: '#EBC381', red: '#FF9AB0', cyan: '#7EE8FF' }[m.tone] || '#EBC381';
+            kp.style.setProperty('--kc', kc);
+          }
+        }
+        var dot = chip.querySelector('.dot');
+        if (dot) dot.className = 'dot' + (m.sev === 'danger' ? ' bad' : m.sev === 'warn' ? ' warn' : '');
+      }
+    });
+    var f = mods.fund;
+    if (f) {
+      /* 2026-12-10 主理人：金额图标右边的「24.2万」删掉，不再写 money 槽（API 保留，传空即隐藏） */
+      OS.setCore({ money: '', metric: f.sub ? { text: plainText(f.sub) } : null });
+    }
+    var meta = boot.meta || {};
+    var n = meta.tables || {};
+    var stale = !!meta.stale;
+    var when = String(meta.builtAt || '').slice(11, 16);
+    OS.setStatus({
+      state: stale ? 'warn' : 'on',
+      text: stale ? 'SNAPSHOT STALE' : 'LIVE · FEISHU',
+      note: (when ? '快照 ' + when : '快照时间未知') +
+        (n.orders != null ? ' · ' + n.orders + ' 单' : '') +
+        (n.leads != null ? ' / ' + n.leads + ' 客资' : '') +
+        (n.retouch != null ? ' / ' + n.retouch + ' 修图' : '') +
+        '<br />FEISHU BASE · 只读快照'
+    });
+    /* 左右面板：数据底座 4 项 + 今日动作 5 项（口径同 deck.js） */
+    var tb = n;
+    var setPillar = function (k, txt) {
+      var el = document.querySelector('.sp-item[data-pillar="' + k + '"] span');
+      if (el) el.textContent = txt;
+    };
+    setPillar('leads', (meta.leadsTotal == null ? '—' : meta.leadsTotal) + ' 人');
+    setPillar('orders', (tb.orders == null ? '—' : tb.orders) + ' 单');
+    setPillar('retouch', (tb.retouch == null ? '—' : tb.retouch) + ' 单');
+    setPillar('books', (tb.orders == null ? '—' : tb.orders) + ' 单');
+    function actCount(id) {
+      var m = mods[id];
+      if (id === 'post' && meta.retouchOverdue != null) return meta.retouchOverdue + '单';
+      if (id === 'fund' && meta.overdue90Count != null) return meta.overdue90Count + '单';
+      if (m && m.kpis && m.kpis[0]) return m.kpis[0][0] + (m.kpis[0][1] || '');
+      return '—';
+    }
+    function actText(id) {
+      var m = mods[id] || {};
+      if (id === 'create') return '可复用客片 ' + ((m.kpis && m.kpis[0] && m.kpis[0][0]) || '—') + ' 单';
+      if (id === 'connect') return '15 天内要沟通 ' + ((m.kpis && m.kpis[0] && m.kpis[0][0]) || '—') + ' 场';
+      if (id === 'post') return '超 30 天未完成';
+      if (id === 'fund') return '逾期 90+ 名单';
+      return m.pill || (m.kpis && m.kpis[0] ? m.kpis[0][1] + m.kpis[0][2] : '—');
+    }
+    ['create', 'ops', 'connect', 'post', 'fund'].forEach(function (id) {
+      var el = document.querySelector('.sp-act[data-act="' + id + '"]');
+      if (!el) return;
+      var sp = el.querySelector('span'), st = el.querySelector('strong');
+      if (sp) sp.textContent = plainText(actText(id));
+      if (st) st.textContent = actCount(id);
+    });
+    var osbar = document.querySelector('.osbar');
+    if (osbar) osbar.textContent = 'CREATION OS · QODER · FEISHU SNAPSHOT · 只读';
+    var sub = document.querySelector('.brand .sub');
+    if (sub) sub.textContent = 'QODER COCKPIT · 接入中台快照';
+    document.documentElement.setAttribute('data-qoder-data', 'on');
+    return true;
+  }
+
+  /* 点节点/资金 → 交给宿主开既有舱窗（deck.js 收到后调 openDialog） */
+  OS.onSelect(function (i) {
+    try { parent.postMessage({ __qoder: true, action: 'select', i: i }, '*'); } catch (e) {}
+  });
+
+  var boot = window.__QODER_BOOT__;
+  if (boot) setTimeout(function () { apply(boot); }, 0);
+  window.addEventListener('message', function (e) {
+    var d = e.data;
+    if (!d || !d.__qoderHost) return;
+    if (d.type === 'boot') apply(d.boot);
+  });
+  window.__Qoder = { apply: apply, boot: boot || null };
+})();
+</script>
+
+<script>
+/* 自测：?selftest=1 跑一轮 DOM 断言，含 gpu.md 红线（禁用 backdrop-filter） */
+(function () {
+  if (!/[?&]selftest=1/.test(location.search)) return;
+  var banner = document.getElementById('stx');
+  var cases = [];
+  function ok(name, cond) { cases.push({ name: name, pass: !!cond }); }
+
+  var nodes = Array.prototype.slice.call(document.querySelectorAll('.node'));
+  ok('节点数 = 5', nodes.length === 5);
+  ok('每节点是 button 且 aria-haspopup=dialog',
+    nodes.every(function (n) { return n.tagName === 'BUTTON' && n.getAttribute('aria-haspopup') === 'dialog'; }));
+  ok('五个图标已在位（assets/icoN.png 或内嵌 data:image）',
+    nodes.every(function (n, i) {
+      var src = n.querySelector('.ico').getAttribute('src') || '';
+      return src.indexOf('data:image/') === 0 || new RegExp('assets/ico' + (i + 1) + '\\.png').test(src);
+    }));
+  ok('底座数 = 5', document.querySelectorAll('.ped').length === 5);
+  ok('节点底座最外圈已删（.pool = 0）', document.querySelectorAll('.ped .pool').length === 0);
+  ok('驾驶舱主轨道没被误删（9 条 circle + 2 层平台）',
+    document.querySelectorAll('.track svg circle').length === 9 &&
+    document.querySelectorAll('.platform').length === 2);
+  ok('焦点态底座不许压出深色块（所有 rgba 亮度 ≥ 60）', (function () {
+    var n0 = nodes[0];
+    n0.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }));
+    var sl = n0.closest('.slot');
+    var src = [getComputedStyle(sl.querySelector('.ped .base')).backgroundColor,
+               getComputedStyle(sl.querySelector('.ped .top')).backgroundImage,
+               getComputedStyle(sl.querySelector('.ped .top'), '::before').backgroundImage].join(' ');
+    n0.dispatchEvent(new MouseEvent('mouseleave', { bubbles: false }));
+    var bad = 0, m, re = /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/g;
+    while ((m = re.exec(src))) {
+      var al = m[4] === undefined ? 1 : parseFloat(m[4]);
+      if (al < 0.15) continue;
+      if (0.299*+m[1] + 0.587*+m[2] + 0.114*+m[3] < 60) bad++;
+    }
+    return bad === 0 && src.indexOf('gradient') >= 0;
+  })());
+  ok('标签牌数 = 5', document.querySelectorAll('.card').length === 5);
+  var chipText = Array.prototype.slice.call(document.querySelectorAll('.card')).map(function (c) {
+    return c.querySelector('b').textContent + c.querySelector('em').textContent;
+  });
+  ok('标签牌文案 = 01创作…05后期',
+    chipText.join('|') === '01创作|02运营|03定档|04拍摄|05后期');
+  var sg = window.CreationOS.debug.slogGap();
+  ok('两个标语到 $ 中线的视觉间距相等（左 ' + sg.gl.toFixed(1) + ' / 右 ' + sg.gr.toFixed(1) + '）',
+    Math.abs(sg.gl - sg.gr) <= 2);
+  ok('资金核心为线绘单字形（浮雕叠层已删）', (function () {
+    var ds = document.querySelectorAll('#core .dollar');
+    if (ds.length !== 1) return false;
+    var c = getComputedStyle(ds[0]);
+    return parseFloat(c.webkitTextStrokeWidth || c.strokeWidth) >= 1 &&
+           c.color === 'rgba(0, 0, 0, 0)' && c.textShadow.indexOf('px') >= 0;
+  })());
+  ok('外壳零业务数字（metric / dline / coreMoney 全隐藏）',
+    nodes.every(function (n, k) {
+      return n.querySelector('.metric').hidden &&
+             document.querySelectorAll('.card')[k].querySelector('.dline').hidden;
+    }) &&
+    document.getElementById('coreMetric').hidden &&
+    document.getElementById('coreMoney').hidden);
+  ok('状态灯默认未接入', document.getElementById('statusPill').getAttribute('data-state') === 'off');
+
+  var glass = [];
+  Array.prototype.forEach.call(document.querySelectorAll('*'), function (el) {
+    var v = getComputedStyle(el).backdropFilter || getComputedStyle(el).webkitBackdropFilter;
+    if (v && v !== 'none') glass.push(el.className || el.tagName);
+  });
+  ok('无 backdrop-filter（GPU 红线）', glass.length === 0);
+
+  window.CreationOS.setNode(0, { metric: { text: '¥12,400', sev: 'warn' } });
+  var m0 = nodes[0].querySelector('.metric');
+  ok('setNode 写入后徽章可见', !m0.hidden && m0.textContent === '¥12,400' && m0.getAttribute('data-sev') === 'warn');
+  window.CreationOS.setNode(0, { metric: null });
+  ok('setNode 置空后徽章隐藏', m0.hidden);
+  window.CreationOS.setStatus({ state: 'on', text: 'ONLINE', note: '所有系统运行正常' });
+  ok('setStatus 生效', document.getElementById('statusText').textContent === 'ONLINE' &&
+    document.getElementById('statusPill').getAttribute('data-state') === 'on');
+  window.CreationOS.setStatus({ state: 'off', text: 'NOT CONNECTED', note: '数据源未接入<br />DATA SOURCE NOT ATTACHED' });
+  var got = -99;
+  window.CreationOS.onSelect(function (i) { got = i; });
+  window.CreationOS.select(2);
+  ok('select(2) 回调拿到 index', got === 2);
+  ok('active 唯一', document.querySelectorAll('.node.active').length === 1 &&
+    nodes[2].classList.contains('active'));
+  window.CreationOS.select(-1);
+  ok('select(-1) 选中资金核心', document.getElementById('core').classList.contains('active') &&
+    document.querySelectorAll('.node.active').length === 0);
+  window.CreationOS.rotateTo(72, -30);
+  var v = window.CreationOS.getView();
+  ok('rotateTo 后视角一致', Math.round(v.ry) === 72 && Math.round(v.rx) === -30);
+  window.CreationOS.rotateTo(0, -30);
+  var spinWasOn = window.CreationOS.debug.isSpinning();
+  if (spinWasOn) document.getElementById('btnSpin').click();   /* 默认自动环绕：先停再验静止 */
+  ok('静止时不跑 rAF', window.CreationOS.debug.isAnimating() === false);
+  if (spinWasOn) document.getElementById('btnSpin').click();
+  var visGap = [], boxGap = [];
+  Array.prototype.forEach.call(document.querySelectorAll('.slot'), function (sl, k) {
+    var n = sl.querySelector('.node .ico').getBoundingClientRect();
+    var c = document.querySelectorAll('.card')[k].getBoundingClientRect();
+    var padt = parseFloat(getComputedStyle(sl).getPropertyValue('--padt')) || 0;
+    visGap.push(Math.round(n.top + n.height * padt - c.bottom));
+    boxGap.push(Math.round(n.top - c.bottom));
+  });
+  var chipsAbove = visGap.every(function (d) { return d >= 6; });
+  ok('标签牌在浮雕可见内容上方（5/5）' + (chipsAbove ? '' : ' vis=' + visGap.join('/') + ' box=' + boxGap.join('/')), chipsAbove);
+  var sel = getComputedStyle(document.body).userSelect || getComputedStyle(document.body).webkitUserSelect;
+  ok('拖拽不会选中内容（user-select:none）', sel === 'none');
+
+  var cw = [], gw = [];
+  [0, 90, 180, 270].forEach(function (yaw) {
+    window.CreationOS.rotateTo(yaw, -30);
+    cw.push(document.querySelector('.card').getBoundingClientRect().width);
+    gw.push(document.querySelector('.node .ico').getBoundingClientRect().width);
+  });
+  window.CreationOS.rotateTo(0, window.CreationOS.debug.defaultPitch(), window.CreationOS.debug.defaultRoll());
+  var spread = function (a) { return Math.min.apply(null, a) > 0.45 * Math.max.apply(null, a); };
+  ok('四个航向标签牌不塌成侧身', spread(cw));
+  ok('四个航向浮雕不塌成侧身', spread(gw));
+
+  ok('5 条数据线各带流动光点', document.querySelectorAll('.beam .pkt').length === 5);
+  ok('5 个底座环各带流动扫掠', document.querySelectorAll('.ped .sweep').length === 5);
+  var animOn = function (el) { var a = getComputedStyle(el).animationName; return !!a && a !== 'none'; };
+  ok('光点与扫掠默认在跑', animOn(document.querySelector('.beam .pkt')) && animOn(document.querySelector('.ped .sweep')));
+  window.CreationOS.setFlow('off');
+  ok('setFlow(off) 能停住流动', !animOn(document.querySelector('.beam .pkt')) && !animOn(document.querySelector('.ped .sweep')));
+  window.CreationOS.setFlow('on');
+
+  var skeleton = document.querySelectorAll('.slot').length === 5 &&
+    document.querySelectorAll('.slot > .beam > .pkt').length === 5 &&
+    document.querySelectorAll('.slot > .ped > .sweep').length === 5 &&
+    document.querySelectorAll('.slot > .bill > .node > .ico').length === 5 &&
+    document.querySelectorAll('.card').length === 5 &&
+    !!document.querySelector('footer.hud-bottom button#btnFlow') &&
+    !!document.querySelector('footer.hud-bottom button#btnTuner') &&
+    !!document.getElementById('tunerRows') && !!document.getElementById('tunerJson') &&
+    /* 面板必须在 .world 之外：进去就吃 3D 变换，还会被着色面积/常驻动画预算算成场景成本 */
+    !document.getElementById('tuner').closest('.world') &&
+    !!document.getElementById('stx');
+  ok('骨架完整（5×beam>pkt / 5×ped>sweep / 5×bill>node / 5×chipw / 页脚含调参 / 面板在场景外 / 横幅）', skeleton);
+  ok('默认坡度 = 45deg（俯视，内部 -45）', window.CreationOS.debug.defaultPitch() === -45);
+  ok('默认侧倾 = 参考图实测 -3deg', window.CreationOS.debug.defaultRoll() === -3);
+  ok('默认视角已生效（世界矩阵带侧倾，HUD 读数一致）', (function () {
+    var w = new DOMMatrixReadOnly(getComputedStyle(document.getElementById('world')).transform);
+    var d = window.CreationOS.debug;
+    return Math.abs(w.m11 - 1) > 1e-4 &&
+           parseInt(document.getElementById('cEl').textContent, 10) === Math.round(d.defaultPitch()) &&
+           parseInt(document.getElementById('cRl').textContent, 10) === Math.round(d.defaultRoll());
+  })());
+  var asp = [];
+  [-10, -22, -60].forEach(function (pitch) {
+    window.CreationOS.rotateTo(0, pitch);
+    var g = document.querySelector('.node .ico').getBoundingClientRect();
+    asp.push(g.width / g.height);
+  });
+  window.CreationOS.rotateTo(0, window.CreationOS.debug.defaultPitch(), window.CreationOS.debug.defaultRoll());
+  ok('任意俯仰下浮雕都垂直朝上（宽高比不随 pitch 变）',
+    Math.min.apply(null, asp) > 0.9 * Math.max.apply(null, asp));
+  btnReset.click();          /* 复位清掉 active，预算基线必须是「无焦点」态 */
+  var fn = 0, fa = 0, fb = 0;
+  var painted = function (c) {
+    if (!c || c.webkitBackgroundClip === 'text' || c.backgroundClip === 'text') return false;
+    var g = c.backgroundImage && c.backgroundImage.indexOf('gradient') >= 0;
+    var f = c.backgroundColor && c.backgroundColor !== 'rgba(0, 0, 0, 0)';
+    return !!(g || f);
+  };
+  Array.prototype.forEach.call(document.querySelectorAll('.world *'), function (el) {
+    var r = el.getBoundingClientRect();
+    [[getComputedStyle(el), r.width * r.height, false],
+     [getComputedStyle(el, '::before'), 0, true],
+     [getComputedStyle(el, '::after'), 0, true]]
+    .forEach(function (pair) {
+      var c = pair[0];
+      if (!painted(c)) return;
+      var box = pair[1];
+      if (pair[2]) {                       // 伪元素用它自己的尺寸，不套父元素矩形
+        var pw = parseFloat(c.width), ph = parseFloat(c.height);
+        if (!(pw > 0 && ph > 0)) return;
+        box = pw * ph;
+      }
+      var a2 = Math.round(box);
+      fn++; fa += a2; if (a2 > 20000) fb++;
+    });
+  });
+  var flat = [];
+  for (var e = document.getElementById('core').parentElement; e && e !== document.getElementById('world'); e = e.parentElement) {
+    if (getComputedStyle(e).transformStyle !== 'preserve-3d') flat.push(e.className || e.tagName);
+  }
+  ok('$ 的 billboard 没被祖先拍平（链上全部 preserve-3d）', flat.length === 0);
+  var orbs = document.querySelectorAll('.orbit'), meteors = document.querySelectorAll('.orbit i');
+  ok('流星轨道容器 = 4 个（每环一颗）', orbs.length === 4);
+  ok('流星小球 = 4 颗', meteors.length === 4);
+  var mmax = 0, blink = 0;
+  Array.prototype.forEach.call(meteors, function (m) {
+    var c = getComputedStyle(m);
+    mmax = Math.max(mmax, parseFloat(c.width));
+    if (c.animationName.indexOf('meteorBlink') >= 0 && c.animationIterationCount === 'infinite') blink++;
+  });
+  ok('流星尺寸减半（最大 ' + mmax.toFixed(0) + 'px ≤ 8）', mmax <= 8);
+  ok('4 颗都有隐现（转一段消失再出现）', blink === 4);
+  var mc = {}, per = {}, dir = {}, badAnim = 0;
+  Array.prototype.forEach.call(meteors, function (m) { mc[getComputedStyle(m).getPropertyValue('--mc').trim()] = 1; });
+  Array.prototype.forEach.call(orbs, function (o) {
+    var c = getComputedStyle(o);
+    per[c.getPropertyValue('--od').trim()] = 1;
+    dir[c.animationDirection] = 1;
+    if (c.animationName !== 'orbitSpin') badAnim++;
+  });
+  ok('流星颜色 ≥ 4 种', Object.keys(mc).length >= 4 && !badAnim);
+  ok('轨道周期 ≥ 4 档（快慢不一）', Object.keys(per).length >= 4);
+  ok('绕行方向与基座线条一致（全部同向）', Object.keys(dir).length === 1);
+  ok('松手后继续自动旋转', (function () {
+    var vp = document.getElementById('viewport');   /* 不用裸 viewport：window 命名访问会被 <meta name="viewport"> 抢走 */
+    var ev = function (t, x, y) { vp.dispatchEvent(new PointerEvent(t, { pointerId: 7, clientX: x, clientY: y, bubbles: true })); };
+    ev('pointerdown', 900, 500); ev('pointermove', 960, 500); ev('pointerup', 960, 500);
+    return window.CreationOS.debug.isSpinning() && window.CreationOS.debug.isAnimating();
+  })());
+  ok('流光走图标到 $ 的连线（len = R - beamGap - coreEdge）', (function () {
+    var rs = getComputedStyle(document.documentElement);
+    var R = parseFloat(rs.getPropertyValue('--R')), g = parseFloat(rs.getPropertyValue('--beamGap'));
+    /* --coreEdge 现在是 --dollarFs 的派生 calc，读变量串得到的是表达式；
+       改读渲染后的 $ 字号反算，量的才是真实因果 */
+    var e = parseFloat(getComputedStyle(document.querySelector('.dollar.top')).fontSize) * .3118;
+    return Math.abs(document.querySelector('.beam').offsetWidth - (R - g - e)) < 2 && e >= 52;
+  })());
+  var inf = 0, infNames = {};
+  Array.prototype.forEach.call(document.querySelectorAll('.world, .world *'), function (el) {
+    [getComputedStyle(el), getComputedStyle(el, '::before'), getComputedStyle(el, '::after')].forEach(function (c) {
+      if (!c || c.animationName === 'none' || c.animationName === '') return;
+      if (c.animationIterationCount !== 'infinite') return;
+      if (c.animationPlayState === 'paused') return;
+      inf += c.animationName.split(',').length;
+      c.animationName.split(',').forEach(function (n) { infNames[n.trim()] = (infNames[n.trim()] || 0) + 1; });
+    });
+  });
+  ok('常驻无限动画 ≤ 20 条（实测 ' + inf + '：' + JSON.stringify(infNames) + '）', inf <= 20);
+  ok('悬停节点图标发光（.lit 进出 + 光晕径向渐变）', (function () {
+    var n0 = nodes[0], halo = n0.querySelector('.halo');
+    /* 关掉 .22s 过渡再读：opacity 过渡中 getComputedStyle 返回插值，
+       加类那一帧必然还是 0——量具问题，不是外壳 bug（已实测确认） */
+    halo.style.transition = 'none';
+    n0.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }));
+    var h = getComputedStyle(halo);
+    var on = n0.classList.contains('lit') && parseFloat(h.opacity) > 0.9 && h.backgroundImage.indexOf('gradient') >= 0;
+    n0.dispatchEvent(new MouseEvent('mouseleave', { bubbles: false }));
+    var off = parseFloat(getComputedStyle(halo).opacity);
+    halo.style.transition = '';
+    return on && !n0.classList.contains('lit') && off <= 0.01;
+  })());
+
+  ok('悬停图标本体发光（drop-shadow 跟轮廓，非背景糊光）', (function () {
+    var n0 = nodes[0], ico = n0.querySelector('.ico');
+    n0.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }));
+    var f = getComputedStyle(ico).filter;
+    n0.dispatchEvent(new MouseEvent('mouseleave', { bubbles: false }));
+    return f.indexOf('drop-shadow') >= 0 && getComputedStyle(ico).filter === 'none';
+  })());
+  ok('发光不带外圈圆环（用户明确不要那一圈）', (function () {
+    var n0 = nodes[0], halo = n0.querySelector('.halo');
+    halo.style.transition = 'none';
+    n0.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }));
+    var c = getComputedStyle(halo);
+    var bare = parseFloat(c.borderTopWidth) === 0 && parseFloat(c.borderRightWidth) === 0 &&
+               c.borderStyle !== 'solid';
+    n0.dispatchEvent(new MouseEvent('mouseleave', { bubbles: false }));
+    halo.style.transition = '';
+    return bare;
+  })());
+  ok('悬停 $ 也发光（原来只有点击态，是 bug）', (function () {
+    core.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }));
+    var sh = getComputedStyle(document.querySelector('.dollar.top')).textShadow;
+    var on = core.classList.contains('lit') && sh.indexOf('48px') >= 0;
+    core.dispatchEvent(new MouseEvent('mouseleave', { bubbles: false }));
+    return on && !core.classList.contains('lit');
+  })());
+  ok('标签牌 = 手动同款面板（en/idx/nm/kpi/sub + 高 ' + Math.round(document.querySelector('.card').getBoundingClientRect().height) + 'px）', (function () {
+    var c = document.querySelector('.card');
+    return !!c.querySelector('.en') && !!c.querySelector('.idx') && !!c.querySelector('.nm') &&
+           !!c.querySelector('.kpi .kv') && !!c.querySelector('.dline') &&
+           c.getBoundingClientRect().height >= 65;
+  })());
+  ok('标签牌英文 7.2px（同手动卡 7.5×qu）', (function () {
+    var fs = parseFloat(getComputedStyle(document.querySelector('.card .en')).fontSize);
+    return fs >= 6.5 && fs <= 8;
+  })());
+  ok('dline 写入才显示、清空即隐藏（接数据库后才有）', (function () {
+    var d = document.querySelector('.card[data-slot="0"] .dline');
+    window.CreationOS.setNode(0, { data: '本月成交 7 单' });
+    var shown = !d.hidden && d.textContent === '本月成交 7 单';
+    window.CreationOS.setNode(0, { data: '' });
+    return shown && d.hidden;
+  })());
+  ok('coreMoney 写入才显示、清空即隐藏（随库变动的金额）', (function () {
+    var cm = document.getElementById('coreMoney');
+    window.CreationOS.setCore({ money: '¥128,400' });
+    var shown = !cm.hidden && cm.textContent === '¥128,400';
+    window.CreationOS.setCore({ money: '' });
+    return shown && cm.hidden;
+  })());
+  ok('标语拆成左右两半（Become Your / Own Singularity）', (function () {
+    var cp = document.querySelectorAll('.core-cap');
+    return cp.length === 2 && cp[0].textContent === 'Become Your' && cp[1].textContent === 'Own Singularity' &&
+           getComputedStyle(cp[0]).textTransform === 'uppercase';
+  })());
+  /* 内侧边区间 [51.8, 71.8]：不压进 $ 墨迹（实测半宽），也不远到失去「放在两侧」的意义 */
+  /* 全部按 $ 的盒高比例换算（186px 时实测墨迹底 = 中心下 89.3、半宽 51.8），
+     这样字号被滑块改掉之后这条闸依然有效，量的才是「贴住」而不是「碰巧在 186 上对齐」 */
+  var inkCheck = function () {
+    var cp = document.querySelectorAll('.core-cap');
+    var d = document.querySelector('.dollar.top').getBoundingClientRect();
+    var cx = d.left + d.width / 2, ink = d.top + d.height / 2 + d.height * .4801, half = d.height * .2785;
+    var lr = cp[0].getBoundingClientRect(), rr = cp[1].getBoundingClientRect();
+    var gl = cx - lr.right, gr = rr.left - cx;
+    return Math.abs(lr.bottom - ink) <= 5 && Math.abs(rr.bottom - lr.bottom) <= 1.5 &&
+           gl >= half && gr >= half && gl <= half + 20 && gr <= half + 20 && Math.abs(gl - gr) <= 6;
+  };
+  ok('标语可见字底与 $ 墨迹底水平、内侧边对称且贴住 $', inkCheck());
+  ok('流光降到基座圆环平面（--flowY = 0）',
+    parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--flowY')) === 0);
+  ok('节点→$ 只留流光不留连线', (function () {
+    var b = getComputedStyle(document.querySelector('.beam'));
+    return b.backgroundImage === 'none' && b.backgroundColor === 'rgba(0, 0, 0, 0)';
+  })());
+  ok('全部流光速度减半', (function () {
+    var fd = parseFloat(getComputedStyle(document.querySelector('.beam .pkt')).animationDuration);
+    var sd = parseFloat(getComputedStyle(document.querySelector('.ped .sweep')).animationDuration);
+    var od = Array.prototype.map.call(orbs, function (o) { return parseFloat(getComputedStyle(o).animationDuration); });
+    return fd >= 5.6 && sd >= 9.6 && Math.min.apply(null, od) >= 16;
+  })());
+  ok('$ 外无装饰圆环', document.querySelectorAll('.core-glow').length === 0);
+  ok('填充面预算 n=' + fn + ' big=' + fb + ' area=' + fa + '（改前 61/21/1188632；手动同款面板 5 张有底卡，预算 60/6/260000）',
+    fn <= 60 && fb <= 6 && fa <= 260000);
+  /* 遮挡根因闸：玻璃盘躺平后靠镜头那一半比浮雕近，前推量必须压过 ped/2·sin|rx|。
+     --billZ / --ped 都是 calc，getComputedStyle 读回来是未求值的表达式，
+     所以塞一个无旋转的探针元素让浏览器自己算，读它的矩阵 m43。 */
+  ok('浮雕让开玻璃盘（billZ ≥ ped/2·sin|rx|，即录屏里的遮挡）', (function () {
+    var sl = document.querySelector('.slot');
+    var pr = document.createElement('i');
+    pr.style.cssText = 'position:absolute;width:var(--ped);height:0;transform:translateZ(var(--billZ))';
+    sl.appendChild(pr);
+    var ped = pr.offsetWidth, bz = new DOMMatrixReadOnly(getComputedStyle(pr).transform).m43;
+    pr.remove();
+    var rx = Math.abs(parseFloat(getComputedStyle(sl).getPropertyValue('--rx')));
+    return bz >= ped / 2 * Math.sin(rx * Math.PI / 180);
+  })());
+  ok('调参面板默认收起', document.getElementById('tuner').hidden);
+  document.getElementById('btnTuner').click();
+  ok('展开后 7 行 × 3 滑块 = 21 个 range（视角 + 6 节点）', (function () {
+    var rows = document.querySelectorAll('#tunerRows .trow'), ip = document.querySelectorAll('#tunerRows input[type=range]');
+    return rows.length === 7 && ip.length === 21;
+  })());
+  ok('侧倾滑块真的改到 --rz 且浮雕不跟着歪头', (function () {
+    var v = document.querySelectorAll('#tunerRows .trow')[0].querySelectorAll('input[type=range]')[2];
+    var before = window.CreationOS.getView().rz;   /* 默认侧倾，不是 0 */
+    v.value = -14; v.dispatchEvent(new Event('input', { bubbles: true }));
+    var g = window.CreationOS.getView();
+    var wr = new DOMMatrixReadOnly(getComputedStyle(document.getElementById('world')).transform);
+    /* 反抵消没做对的话，浮雕会被世界一起转 θ：正方形转完 AABB 仍是正方形，宽高比查不出来，
+       但外接框会涨到 s(cosθ+sinθ)——量 rect.width / offsetWidth 才咬得住 */
+    /* 量「有没有歪头」只能量屏幕系里局部 X 轴的角度：把从 .world 到图标的
+       变换链乘起来，取 atan2(m12, m11)。反抵消做对了 ≈ 0°；
+       用 rect 尺寸差是错的——透视缩放会把深度变化混进来。 */
+    var el = document.querySelector('.node .ico');
+    var chain = [], e2 = el;
+    while (e2 && e2.id !== 'viewport') { chain.unshift(e2); e2 = e2.parentElement; }
+    var M = new DOMMatrixReadOnly();
+    chain.forEach(function (ee) {
+      var t = getComputedStyle(ee).transform;
+      if (t && t !== 'none') M = M.multiply(new DOMMatrixReadOnly(t));
+    });
+    var tilt = Math.abs(Math.atan2(M.b, M.a) * 180 / Math.PI);
+    v.value = before; v.dispatchEvent(new Event('input', { bubbles: true }));
+    var back = window.CreationOS.getView().rz;
+    return g.rz === -14 && Math.abs(wr.m11 - 1) > 0.001 &&
+           tilt < 1.5 && back === before;
+  })());
+  ok('拖节点尺寸滑块真的改到浮雕与派生量', (function () {
+    var ip = document.querySelectorAll('#tunerRows .trow')[1].querySelectorAll('input[type=range]')[0];
+    var sl0 = document.querySelectorAll('.slot')[0], before = sl0.querySelector('.node').offsetWidth;
+    ip.value = 200; ip.dispatchEvent(new Event('input', { bubbles: true }));
+    var after = sl0.querySelector('.node').offsetWidth;
+    var cs = getComputedStyle(sl0);
+    var pr = document.createElement('i');
+    pr.style.cssText = 'position:absolute;width:var(--ped);height:0;transform:translateZ(var(--billZ))';
+    sl0.appendChild(pr);
+    var grew = pr.offsetWidth > 200 && new DOMMatrixReadOnly(getComputedStyle(pr).transform).m43 > 50;
+    pr.remove();
+    var chipTop = document.querySelector('.card[data-slot="0"]').getBoundingClientRect().top;
+    var iconTop = sl0.querySelector('.node').getBoundingClientRect().top;
+    ip.value = 90; ip.dispatchEvent(new Event('input', { bubbles: true }));
+    var back = sl0.querySelector('.node').offsetWidth;
+    return after === 200 && before === 90 && back === 90 && grew && chipTop < iconTop;
+  })());
+  ok('拖 $ 字号滑块真的改到字形且落位/流光终点跟着走', (function () {
+    var row = document.querySelectorAll('#tunerRows .trow')[6];
+    var ip = row.querySelectorAll('input[type=range]')[0];
+    var d = document.querySelector('.dollar.top'), cap = document.querySelector('.core-cap.l');
+    var fs0 = parseFloat(getComputedStyle(d).fontSize), top0 = cap.getBoundingClientRect().top;
+    ip.value = 260; ip.dispatchEvent(new Event('input', { bubbles: true }));
+    var fs1 = parseFloat(getComputedStyle(d).fontSize), stillGlued = inkCheck();
+    ip.value = 186; ip.dispatchEvent(new Event('input', { bubbles: true }));
+    return fs0 === 186 && fs1 === 260 && stillGlued &&
+           parseFloat(getComputedStyle(d).fontSize) === 186 && inkCheck() &&
+           Math.abs(cap.getBoundingClientRect().top - top0) < 1;
+  })());
+  ok('面板 JSON 槽可读且不含业务数字', (function () {
+    var j = document.getElementById('tunerJson').value, o;
+    try { o = JSON.parse(j); } catch (e) { return false; }   /* 解析失败报红，别抛异常炸掉整条横幅 */
+    return o.nodes && o.nodes.length === 5 && o.core && o.core.fs === 186 && !/¥|成交|营收|客资/.test(j);
+  })());
+  ok('复位按钮把视角一并回默认（含侧倾）', (function () {
+    window.CreationOS.rotateTo(30, -40, -20);
+    document.getElementById('btnTunerReset').click();
+    var g = window.CreationOS.getView();
+    return g.ry === 0 && g.rx === window.CreationOS.debug.defaultPitch() && g.rz === window.CreationOS.debug.defaultRoll();
+  })());
+  document.getElementById('btnTuner').click();
+  ok('调参不改常驻动画与着色预算口径（面板在 .world 外）', (function () {
+    return document.querySelectorAll('.world input, .world textarea').length === 0;
+  })());
+  ok('自转速度：标准0.072 / 快速晃动0.12 / 深闲0.03', (function () {
+    var d = window.CreationOS.debug;
+    var base = Math.abs(d.spinSpeed() - 0.072) < 1e-9;
+    window.dispatchEvent(new PointerEvent('pointermove', { clientX: 10, clientY: 10 }));
+    window.dispatchEvent(new PointerEvent('pointermove', { clientX: 900, clientY: 600 }));
+    var fast = Math.abs(d.spinSpeed() - 0.12) < 1e-9;
+    return base && fast && Math.abs(d.spinSpeedAt(61000) - 0.03) < 1e-9;
+  })());
+
+  ok('流光单向朝 $ 流（非 alternate）', (function () {
+    var cs = getComputedStyle(document.querySelector('.beam .pkt'));
+    return cs.animationDirection === 'normal' && cs.animationName === 'flowIn' && cs.animationIterationCount === 'infinite';
+  })());
+
+  var pass = cases.filter(function (c) { return c.pass; }).length;
+  var fail = cases.length - pass;
+  banner.classList.add('on');
+  if (fail) banner.classList.add('fail');
+  banner.textContent = 'SELFTEST ' + pass + '/' + cases.length + (fail ? ' ✗ ' +
+    cases.filter(function (c) { return !c.pass; }).map(function (c) { return c.name; }).join(' / ') : ' ✓');
+  document.title = '[' + pass + '/' + cases.length + '] ' + document.title;
+  console.log(JSON.stringify(cases, null, 2));
+})();
+</script>
+
+</body>
+</html>

@@ -1,0 +1,70 @@
+{
+  "name": "hub-glass-controls",
+  "note": "玻璃主题控件方向光（上/下亮、左右暗）+ hover 只亮上下（还原静止底）+ 大面左右真暗/暗带 + .p0 环；非玻璃主题 0 变化",
+  "url": "/console.html?workbench=1",
+  "viewport": [
+    1440,
+    1000
+  ],
+  "setup": "document.querySelector('#themeDots .theme-dot[data-theme-choice=\"glass-night\"]').click()",
+  "ready": "window.__PSH__ && document.querySelector('.search') && document.querySelector('.p0')",
+  "settle": 900,
+  "tolerance": 1,
+  "targets": [
+    {
+      "id": "search",
+      "selector": ".search",
+      "count": false,
+      "rect": [
+        "width",
+        "height"
+      ],
+      "style": [
+        "backgroundColor",
+        "boxShadow"
+      ]
+    }
+  ],
+  "invariants": [
+    {
+      "id": "W1-rim-side-dark",
+      "desc": "W-1：大面环两端 --gx-rim-side=0，::after 背景含 2 条 linear-gradient（暗带+亮带）",
+      "js": "(() => { const root=getComputedStyle(document.documentElement); const side=root.getPropertyValue('--gx-rim-side').trim(); const card=document.querySelector('.mod')||document.querySelector('.card'); const a=getComputedStyle(card,'::after'); const n=(a.backgroundImage.match(/linear-gradient/g)||[]).length; return side==='rgba(255,255,255,0)' && n===2 })()"
+    },
+    {
+      "id": "W2-controls-directional",
+      "desc": "W-2：按钮/图标/搜索/侧栏项/面板头按钮/动作组 4 条 inset 方向光（上下白、左右暗）",
+      "js": "(() => { const sels=['.search','.icon-btn','.btn','.nav-l','.panel-h .hb','.act-inline .act-btn']; return sels.every((sel)=>{ const el=document.querySelector(sel); if(!el) return false; const sh=getComputedStyle(el).boxShadow; return sh.indexOf('inset')>=0 && (sh.match(/inset/g)||[]).length>=4 && sh.indexOf('rgba(0, 0, 0, 0.16)')>=0 && sh.indexOf('rgba(255, 255, 255, 0.26)')>=0 }) })()"
+    },
+    {
+      "id": "W2-nav-group-light",
+      "desc": "W-2：侧栏一级标题（被去线块压过）也补回方向光",
+      "js": "(() => { const g=document.querySelector('.nav-g > .g-t'); if(!g) return false; const sh=getComputedStyle(g).boxShadow; return (sh.match(/inset/g)||[]).length>=4 && sh.indexOf('rgba(255, 255, 255, 0.26)')>=0 })()"
+    },
+    {
+      "id": "W3-hover-only-edges",
+      "desc": "W-3：hover 只增强上下边光；没有把控件底色一刀切 transparent 的 hover 规则",
+      "js": "(() => { let buttonHover=false, cardHover=false, navHover=false; for (const ss of document.styleSheets) { let rules=[]; try { rules=Array.from(ss.cssRules) } catch(e){ continue } for (const r of rules) { if(!r.selectorText || !r.style) continue; const sel=r.selectorText; const bg=String(r.style.backgroundColor||''); const sh=String(r.style.boxShadow||''); const bgAll=String(r.style.background||''); if(/:hover/.test(sel) && /(\\.search|\\.btn|\\.icon-btn)/.test(sel) && sh.indexOf('inset')>=0 && sh.indexOf('rgba(255, 255, 255, 0.55)')>=0 && sh.indexOf('rgba(255, 255, 255, 0.5)')>=0 && bg!=='transparent' && bg.indexOf('rgba(0, 0, 0, 0)')<0) buttonHover=true; if(/:hover/.test(sel) && /(\\.card\\.hoverable|\\.mod\\[role=\"button\"\\]|\\.dash-card\\[role=\"button\"\\])/.test(sel) && sh.indexOf('inset 0 2px 3px')>=0 && (bg.indexOf('var(--surface)')>=0 || bgAll.indexOf('var(--surface)')>=0)) cardHover=true; if(/:hover/.test(sel) && /\\.nav-l/.test(sel) && bg.indexOf('transparent')>=0) navHover=true } } let blanket=false; for (const ss of document.styleSheets) { let rules=[]; try { rules=Array.from(ss.cssRules) } catch(e){ continue } for (const r of rules) { if(!r.selectorText || !r.style) continue; if(/:hover/.test(r.selectorText) && /^\\.(search|btn|icon-btn)(:hover|,|$)/.test(r.selectorText.trim()) && (String(r.style.backgroundColor||'')==='transparent' || String(r.style.backgroundColor||'').indexOf('rgba(0, 0, 0, 0)')===0)) blanket=true } } return buttonHover && cardHover && navHover && !blanket })()"
+    },
+    {
+      "id": "W3-input-rest-bg",
+      "desc": "W-3：搜索/输入静止底仍在（surface 72% 混色，不是透明）",
+      "js": "(() => { const s=document.querySelector('.search'); const bg=getComputedStyle(s).backgroundColor; return bg.indexOf('color(srgb')>=0 || bg.indexOf('rgba(')>=0 || bg.indexOf('rgb(')>=0 })()"
+    },
+    {
+      "id": "W5-p0-ring",
+      "desc": "W-5：.p0 条有 1.5px mask 环（横向渐变 + exclude）",
+      "js": "(() => { const a=getComputedStyle(document.querySelector('.p0'),'::after'); return a.content!=='none' && a.padding==='1.5px' && a.backgroundImage.indexOf('linear-gradient(to right')>=0 && String(a.maskComposite).indexOf('exclude')>=0 })()"
+    },
+    {
+      "id": "W4-non-glass-zero",
+      "desc": "W-4：非玻璃（paper）大面/控件/p0 的玻璃光全部消失",
+      "js": "(() => { const root=document.documentElement; const prev=root.dataset.theme; root.dataset.theme='paper'; const card=document.querySelector('.mod')||document.querySelector('.card'); const a=card?getComputedStyle(card,'::after'):null; const s=document.querySelector('.search'); const p0=document.querySelector('.p0'); const ok=(a && a.content==='none') && getComputedStyle(s).boxShadow==='none' && (p0?getComputedStyle(p0,'::after').content==='none':true); root.dataset.theme=prev; return ok })()"
+    },
+    {
+      "id": "W7-static-no-animation",
+      "desc": "W-7：玻璃控件方向光为静态（无 animation）",
+      "js": "(() => { const s=document.querySelector('.search'); return getComputedStyle(s).animationName==='none' })()"
+    }
+  ]
+}

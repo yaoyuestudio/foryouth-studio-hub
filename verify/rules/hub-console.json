@@ -1,0 +1,103 @@
+{
+  "name": "hub-console",
+  "note": "电脑端工作台：关闭/最大化按钮尺寸、让位内距、字号不随 --fs 变、放大后切换面板/关闭抽屉不残留最大化、无横向溢出",
+  "url": "/console.html?workbench=1",
+  "viewport": [
+    1440,
+    1000
+  ],
+  "ready": "window.__PSH__ && document.querySelector('.ui-x')",
+  "settle": 500,
+  "tolerance": 1,
+  "targets": [
+    {
+      "id": "close-x",
+      "selector": ".ui-x",
+      "count": false,
+      "rect": [
+        "width",
+        "height"
+      ],
+      "style": [
+        "fontSize",
+        "fontWeight",
+        "width",
+        "height",
+        "borderRadius"
+      ]
+    },
+    {
+      "id": "max-x",
+      "selector": ".x-maxbtn",
+      "count": false,
+      "rect": [
+        "width",
+        "height"
+      ],
+      "style": [
+        "fontSize",
+        "fontWeight",
+        "width",
+        "height"
+      ]
+    },
+    {
+      "id": "panel-head",
+      "selector": ".panel .panel-h",
+      "style": [
+        "paddingRight"
+      ]
+    },
+    {
+      "id": "side-head",
+      "selector": "#side .side-hd",
+      "style": [
+        "paddingRight"
+      ]
+    },
+    {
+      "id": "palette-input",
+      "selector": "#paletteWrap .palette-input",
+      "style": [
+        "paddingRight"
+      ]
+    }
+  ],
+  "invariants": [
+    {
+      "id": "no-h-overflow",
+      "desc": "1440 视口无横向溢出",
+      "js": "document.documentElement.scrollWidth <= window.innerWidth + 1"
+    },
+    {
+      "id": "close-visible",
+      "desc": "当前视图至少 4 个关闭键可见",
+      "js": "document.querySelectorAll('.ui-x').length >= 4"
+    },
+    {
+      "id": "fx-independence",
+      "desc": "把 --fs 调到 1.3、--fw-shift 调到 100 后，关闭键仍是 7.5px / 400（不吃字体令牌）",
+      "js": "(() => { const el = document.querySelector('.ui-x'); if (!el) return false; const r = document.documentElement; r.style.setProperty('--fs', '1.3'); r.style.setProperty('--fw-shift', '100'); const cs = getComputedStyle(el); const ok = cs.fontSize === '7.5px' && cs.fontWeight === '400'; r.style.removeProperty('--fs'); r.style.removeProperty('--fw-shift'); return ok })()"
+    },
+    {
+      "id": "no-max-inherit-panel",
+      "desc": "放大面板后切到另一个面板，新面板不得继承 x-max 或内联 fixed 几何",
+      "js": "(() => { const P=window.__PSH__; if(!P||!P.openPanel) return 'NO_API'; const p=document.querySelector('#deck .panel'); const b=p&&p.querySelector('.x-maxbtn'); if(!b) return 'NO_MAX'; b.click(); if(!p.classList.contains('x-max')) return 'MAX_FAIL'; P.openPanel('ops/b'); const q=document.querySelector('#deck .panel'); if(!q) return 'NO_PANEL'; return !q.classList.contains('x-max') && !q.style.position && !q.style.top && Math.round(q.getBoundingClientRect().width) > 900; })()"
+    },
+    {
+      "id": "no-max-inherit-drawer",
+      "desc": "放大抽屉后关闭再打开，抽屉回到默认宽度且不带内联几何",
+      "js": "(() => { const d=document.getElementById('drawer'), sc=document.getElementById('scrim'); if(!d) return 'NO_DRAWER'; d.classList.add('open'); sc.classList.add('open'); const b=d.querySelector('.x-maxbtn'); if(!b) return 'NO_MAX'; b.click(); if(!d.classList.contains('x-max')) return 'MAX_FAIL'; sc.click(); const cleared=!d.classList.contains('x-max') && !d.style.position && !d.style.top; d.classList.add('open'); sc.classList.add('open'); return cleared && !d.classList.contains('x-max') && d.getBoundingClientRect().width < 500; })()"
+    },
+    {
+      "id": "no-decorative-borders",
+      "desc": "工作台结构性选择器 computed border-width 全为 0（2026-12-11 去边框线）",
+      "js": "(() => { const sel=['.topbar','.side','.panel','.panel-h','.card','.mod','.dash-card','.stat-box','.theme-dots','.theme-dot','.search','.icon-btn','.btn','#actInline','#actInline .act-btn','.drawer','.palette','.modal']; return sel.every((s) => { const el=document.querySelector(s); if(!el) return true; const c=getComputedStyle(el); return ['borderTopWidth','borderRightWidth','borderBottomWidth','borderLeftWidth'].every((k) => parseFloat(c[k]) === 0) }) })()"
+    },
+    {
+      "id": "functional-focus-kept",
+      "desc": "去边框后 focus-visible 功能态仍在（样式表保留 focus-visible 规则 ≥3 条）",
+      "js": "(() => { let n = 0; for (const ss of document.styleSheets) { try { for (const r of ss.cssRules) { if (r.selectorText && /focus-visible/.test(r.selectorText)) n++ } } catch (e) {} } return n >= 3 })()"
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "name": "hub-ai-drawer",
+  "generatedAt": "2026-12-10T16:41:43.875Z",
+  "url": "http://127.0.0.1:18805/console.html?workbench=1",
+  "viewport": [
+    1440,
+    1000
+  ],
+  "note": "AI 副驾抽屉头部去重：标题「AI 副驾 · 今日待办」只出现一次（kicker 改为 AGENT）；空态/正常态一致；关闭键位置不变",
+  "targets": {}
+}

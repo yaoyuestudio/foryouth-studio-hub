@@ -1,0 +1,59 @@
+{
+  "name": "@local/photo-studio-hub",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "description": "摄影工作室中台：飞书多维表格驱动的经营面板（工作台 + 3D 驾驶舱 + 微信客资）。数据只来自你自己的 Base。",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "console.html",
+    "console.template.html",
+    "console.js",
+    "build-console.py",
+    "build-client.py",
+    "overrides.js",
+    "collect.py",
+    "todo_state.py",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md",
+    "LICENSE",
+    "COMMERCIAL.md",
+    "wechat.html",
+    "wechat.template.html",
+    "wechat.css",
+    "wechat.js",
+    "build-wechat.py",
+    "deck.html",
+    "deck.template.html",
+    "deck.css",
+    "deck.js",
+    "build-qoder.py",
+    "qoder.shell.html",
+    "qoder/shell.html",
+    "qoder/assets/ico1.webp",
+    "qoder/assets/ico2.webp",
+    "qoder/assets/ico3.webp",
+    "qoder/assets/ico4.webp",
+    "qoder/assets/ico5.webp",
+    "assets/wechat-contact.png"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true
+    }
+  }
+}

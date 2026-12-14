@@ -1,0 +1,35 @@
+{
+  "name": "hub-ai-drawer",
+  "note": "AI 副驾抽屉头部去重：标题「AI 副驾 · 今日待办」只出现一次（kicker 改为 AGENT）；空态/正常态一致；关闭键位置不变",
+  "url": "/console.html?workbench=1",
+  "viewport": [
+    1440,
+    1000
+  ],
+  "ready": "window.__PSH__ && document.querySelector('#aiBtn')",
+  "settle": 800,
+  "tolerance": 1,
+  "targets": [],
+  "invariants": [
+    {
+      "id": "drawer-single-title",
+      "desc": "打开 AI 抽屉：头部「今日待办」只出现 1 次、标题正确、kicker 不含今日待办",
+      "js": "(() => { document.getElementById('aiBtn').click(); const head=document.querySelector('#drawer .drawer-head').textContent; const t=document.getElementById('drawerTitle').textContent; const k=document.getElementById('drawerKicker').textContent; const ok=(head.match(/今日待办/g)||[]).length===1 && t.indexOf('AI 副驾 · 今日待办')>=0 && k.indexOf('今日待办')<0; document.getElementById('drawerClose').click(); return ok })()"
+    },
+    {
+      "id": "drawer-close-pos",
+      "desc": "关闭键仍在抽屉头部右上角、未被标题挤走（top 距抽屉顶 ≤12px，right 距窗口右缘 ≤6px）",
+      "js": "(() => { document.getElementById('aiBtn').click(); const d=document.getElementById('drawer').getBoundingClientRect(); const c=document.getElementById('drawerClose').getBoundingClientRect(); const ok=c.top-d.top<=12 && innerWidth-c.right<=6 && c.width>=20; document.getElementById('drawerClose').click(); return ok })()"
+    },
+    {
+      "id": "drawer-empty-state",
+      "desc": "空态（aiTodo=null）走旧兜底时头部仍只有 1 个「今日待办」",
+      "js": "(() => { const st=window.__PSH__.getState(); const keep=st.SNAP.aiTodo; try { st.SNAP.aiTodo=null; document.getElementById('aiBtn').click(); const head=document.querySelector('#drawer .drawer-head').textContent; const ok=(head.match(/今日待办/g)||[]).length===1 && document.getElementById('drawerTitle').textContent.indexOf('AI 副驾 · 今日待办')>=0; return ok } finally { st.SNAP.aiTodo=keep; document.getElementById('drawerClose').click() } })()"
+    },
+    {
+      "id": "drawer-aria",
+      "desc": "抽屉标题可读性保持：h2=title、kicker 短标记 AGENT、抽屉 aria-label 仍在",
+      "js": "(() => { document.getElementById('aiBtn').click(); const d=document.getElementById('drawer'); const ok=d.getAttribute('aria-label') && document.getElementById('drawerTitle').tagName==='H2' && document.getElementById('drawerKicker').textContent.trim()==='AGENT'; document.getElementById('drawerClose').click(); return ok })()"
+    }
+  ]
+}

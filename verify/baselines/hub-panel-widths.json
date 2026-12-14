@@ -1,0 +1,28 @@
+{
+  "name": "hub-panel-widths",
+  "generatedAt": "2026-12-10T16:31:54.673Z",
+  "url": "http://127.0.0.1:18805/console.html?workbench=1",
+  "viewport": [
+    1440,
+    1000
+  ],
+  "note": "工作台面板内容化：宽度=min(80%,页型上限) 且居中、默认高度 ≤80vh、单面板；左栏 8 组 24 项按内容分层（组间留白>项间、长标签 title/省略号）",
+  "targets": {
+    "panel": {
+      "selector": "#deck .panel",
+      "count": 1,
+      "rect": {
+        "x": 292,
+        "y": 74,
+        "width": 980,
+        "height": 800,
+        "right": 1272,
+        "bottom": 874
+      },
+      "style": {
+        "width": "980px",
+        "maxHeight": "800px"
+      }
+    }
+  }
+}

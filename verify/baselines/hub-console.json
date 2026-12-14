@@ -1,0 +1,94 @@
+{
+  "name": "hub-console",
+  "generatedAt": "2026-12-10T16:32:04.749Z",
+  "url": "http://127.0.0.1:18805/console.html?workbench=1",
+  "viewport": [
+    1440,
+    1000
+  ],
+  "note": "电脑端工作台：关闭/最大化按钮尺寸、让位内距、字号不随 --fs 变、放大后切换面板/关闭抽屉不残留最大化、无横向溢出",
+  "targets": {
+    "close-x": {
+      "selector": ".ui-x",
+      "count": 5,
+      "rect": {
+        "x": 1417,
+        "y": 1,
+        "width": 22,
+        "height": 22,
+        "right": 1439,
+        "bottom": 23
+      },
+      "style": {
+        "fontSize": "7.5px",
+        "fontWeight": "400",
+        "width": "22px",
+        "height": "22px",
+        "borderRadius": "0px"
+      }
+    },
+    "max-x": {
+      "selector": ".x-maxbtn",
+      "count": 4,
+      "rect": {
+        "x": 1221,
+        "y": 75,
+        "width": 22,
+        "height": 22,
+        "right": 1243,
+        "bottom": 97
+      },
+      "style": {
+        "fontSize": "7.5px",
+        "fontWeight": "400",
+        "width": "22px",
+        "height": "22px"
+      }
+    },
+    "panel-head": {
+      "selector": ".panel .panel-h",
+      "count": 1,
+      "rect": {
+        "x": 292,
+        "y": 74,
+        "width": 980,
+        "height": 32.5,
+        "right": 1272,
+        "bottom": 106.5
+      },
+      "style": {
+        "paddingRight": "52px"
+      }
+    },
+    "side-head": {
+      "selector": "#side .side-hd",
+      "count": 1,
+      "rect": {
+        "x": 0,
+        "y": 62,
+        "width": 124,
+        "height": 48.3,
+        "right": 124,
+        "bottom": 110.3
+      },
+      "style": {
+        "paddingRight": "52px"
+      }
+    },
+    "palette-input": {
+      "selector": "#paletteWrap .palette-input",
+      "count": 1,
+      "rect": {
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0,
+        "right": 0,
+        "bottom": 0
+      },
+      "style": {
+        "paddingRight": "56px"
+      }
+    }
+  }
+}

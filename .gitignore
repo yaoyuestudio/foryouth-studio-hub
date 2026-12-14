@@ -1,0 +1,16 @@
+*.bak*
+*.tgz
+__pycache__/
+.DS_Store
+node_modules/
+
+# 构建产物（deck.html / console.html / wechat.html / client.js）随仓发布：
+# DSH 运行时直接加载 client.js，不发布产物别人 clone 下来就起不来。
+# 改源码后必须 `bash tools/build.sh` 重建，不要手改产物。
+
+# 备份归档（2026-12-09 起 .bak 统一收进这里，不再散落根目录）
+_bak/
+# 历史版本 / 证据目录：不进开源仓（可能夹带旧 token 与本机路径）
+_bak-*/
+versions/
+evidence/

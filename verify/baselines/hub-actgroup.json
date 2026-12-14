@@ -1,0 +1,72 @@
+{
+  "name": "hub-actgroup",
+  "generatedAt": "2026-12-10T16:26:09.921Z",
+  "url": "http://127.0.0.1:18805/console.html?workbench=1",
+  "viewport": [
+    1440,
+    1000
+  ],
+  "note": "三按钮嵌工作台顶栏（不浮层）：从右到左=刷新/AI副驾/模式切换；position 非 fixed、在 .topbar 内；主题 8 点独立；唯一浮层是 #aiFab；4 主题图标对比 ≥4.5",
+  "targets": {
+    "topbar": {
+      "selector": ".topbar",
+      "count": 1,
+      "rect": {
+        "x": 0,
+        "y": 0,
+        "width": 1440,
+        "height": 62,
+        "right": 1440,
+        "bottom": 62
+      },
+      "style": {
+        "position": "sticky"
+      }
+    },
+    "act-mode": {
+      "selector": "#actModeBtn",
+      "count": 1,
+      "rect": {
+        "x": 1312,
+        "y": 14,
+        "width": 34,
+        "height": 34,
+        "right": 1346,
+        "bottom": 48
+      },
+      "style": {
+        "position": "relative"
+      }
+    },
+    "act-ai": {
+      "selector": "#aiBtn",
+      "count": 1,
+      "rect": {
+        "x": 1348,
+        "y": 14,
+        "width": 34,
+        "height": 34,
+        "right": 1382,
+        "bottom": 48
+      },
+      "style": {
+        "position": "relative"
+      }
+    },
+    "act-refresh": {
+      "selector": "#refreshBtn",
+      "count": 1,
+      "rect": {
+        "x": 1384,
+        "y": 14,
+        "width": 34,
+        "height": 34,
+        "right": 1418,
+        "bottom": 48
+      },
+      "style": {
+        "position": "relative"
+      }
+    }
+  }
+}

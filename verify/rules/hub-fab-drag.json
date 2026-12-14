@@ -1,0 +1,54 @@
+{
+  "name": "hub-fab-drag",
+  "note": "AI 光球可拖动：≥4px 才算拖、拖后不误开抽屉、位置存 localStorage、夹在视口内（边距16）、右键/双击复位右下角；唯一 fixed 浮层",
+  "url": "/console.html?workbench=1",
+  "viewport": [
+    1440,
+    1000
+  ],
+  "ready": "window.__PSH__ && document.querySelector('#aiFab')",
+  "settle": 700,
+  "tolerance": 1,
+  "targets": [
+    {
+      "id": "ai-fab",
+      "selector": "#aiFab",
+      "count": false,
+      "rect": [
+        "width",
+        "height"
+      ],
+      "style": [
+        "position",
+        "zIndex"
+      ]
+    }
+  ],
+  "invariants": [
+    {
+      "id": "fab-reset-start",
+      "desc": "起点复位到默认右下角（right/bottom 22）",
+      "js": "(() => { const fab=document.getElementById('aiFab'); fab.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true})); const r=fab.getBoundingClientRect(); return innerWidth-r.right>=20 && innerWidth-r.right<=24 && innerHeight-r.bottom>=20 && innerHeight-r.bottom<=24 })()"
+    },
+    {
+      "id": "fab-threshold",
+      "desc": "位移 <4px 不算拖动（位置不变）",
+      "js": "(() => { const fab=document.getElementById('aiFab'); const r0=fab.getBoundingClientRect(); const cx=r0.left+r0.width/2, cy=r0.top+r0.height/2; fab.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,pointerId:11,clientX:cx,clientY:cy,button:0,buttons:1})); window.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,pointerId:11,clientX:cx+2,clientY:cy+2,button:0,buttons:1})); window.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,pointerId:11,clientX:cx+2,clientY:cy+2,button:0})); const r1=fab.getBoundingClientRect(); return Math.abs(r1.left-r0.left) < 1 && Math.abs(r1.top-r0.top) < 1 })()"
+    },
+    {
+      "id": "fab-drag-moves-no-drawer",
+      "desc": "拖 -100/-60px：位置变化、click 不打开抽屉、位置写入 localStorage",
+      "js": "(() => { const fab=document.getElementById('aiFab'); const r0=fab.getBoundingClientRect(); const cx=r0.left+r0.width/2, cy=r0.top+r0.height/2; fab.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,pointerId:12,clientX:cx,clientY:cy,button:0,buttons:1})); window.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,pointerId:12,clientX:cx-100,clientY:cy-60,button:0,buttons:1})); window.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,pointerId:12,clientX:cx-100,clientY:cy-60,button:0})); const r1=fab.getBoundingClientRect(); fab.click(); const saved=JSON.parse(localStorage.getItem('psh-ai-fab-pos')||'null'); return Math.abs(r1.left-(r0.left-100))<2 && Math.abs(r1.top-(r0.top-60))<2 && !document.getElementById('drawer').classList.contains('open') && !!saved })()"
+    },
+    {
+      "id": "fab-clamp",
+      "desc": "拖出视口：自动夹在边距 16px 内",
+      "js": "(() => { const fab=document.getElementById('aiFab'); const r0=fab.getBoundingClientRect(); const cx=r0.left+r0.width/2, cy=r0.top+r0.height/2; fab.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,pointerId:13,clientX:cx,clientY:cy,button:0,buttons:1})); window.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,pointerId:13,clientX:cx+5000,clientY:cy+5000,button:0,buttons:1})); window.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,pointerId:13,clientX:cx+5000,clientY:cy+5000,button:0})); const r=fab.getBoundingClientRect(); return r.left>=15 && r.top>=15 && r.right<=innerWidth-15 && r.bottom<=innerHeight-15 })()"
+    },
+    {
+      "id": "fab-reset-end",
+      "desc": "右键复位：回到右下角默认、localStorage 清空",
+      "js": "(() => { const fab=document.getElementById('aiFab'); fab.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true})); const r=fab.getBoundingClientRect(); return innerWidth-r.right>=20 && innerWidth-r.right<=24 && innerHeight-r.bottom>=20 && innerHeight-r.bottom<=24 && localStorage.getItem('psh-ai-fab-pos')===null })()"
+    }
+  ]
+}

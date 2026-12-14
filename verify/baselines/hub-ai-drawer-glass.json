@@ -1,0 +1,11 @@
+{
+  "name": "hub-ai-drawer-glass",
+  "generatedAt": "2026-12-11T13:13:53.052Z",
+  "url": "http://127.0.0.1:18890/console.html?deck=1&theme=glass-night",
+  "viewport": [
+    1440,
+    1000
+  ],
+  "note": "毛玻璃主题下 AI 副驾抽屉必须仍是 fixed 浮层：右下/整屏高/在驾驶舱之上（2026-12-11 修：glass 主题的 position:relative 把 .drawer 从 fixed 甩成流元素，面板跑到左上、高度撑到 1880px、像掉在驾驶舱下层）",
+  "targets": {}
+}

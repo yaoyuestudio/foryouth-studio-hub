@@ -1,0 +1,11 @@
+{
+  "name": "hub-borders",
+  "generatedAt": "2026-12-10T16:20:46.778Z",
+  "url": "http://127.0.0.1:18805/console.html?view=orders&workbench=1",
+  "viewport": [
+    1440,
+    1000
+  ],
+  "note": "工作台去边框线（订单表页）：表格 th/td 无 border、斑马纹生效、表头有底色、结构面 border-width=0、focus-visible 保留",
+  "targets": {}
+}

@@ -1,0 +1,126 @@
+{
+  "name": "hub-actgroup",
+  "note": "三按钮嵌工作台顶栏（不浮层）：从右到左=刷新/AI副驾/模式切换；position 非 fixed、在 .topbar 内；主题 8 点独立；唯一浮层是 #aiFab；4 主题图标对比 ≥4.5",
+  "url": "/console.html?workbench=1",
+  "viewport": [
+    1440,
+    1000
+  ],
+  "ready": "window.__PSH__ && document.querySelector('#actInline #refreshBtn')",
+  "settle": 700,
+  "tolerance": 1,
+  "targets": [
+    {
+      "id": "topbar",
+      "selector": ".topbar",
+      "count": false,
+      "rect": [
+        "x",
+        "y",
+        "width",
+        "height",
+        "right"
+      ],
+      "style": [
+        "position"
+      ]
+    },
+    {
+      "id": "act-mode",
+      "selector": "#actModeBtn",
+      "count": false,
+      "rect": [
+        "x",
+        "y",
+        "width",
+        "height",
+        "right"
+      ],
+      "style": [
+        "position"
+      ]
+    },
+    {
+      "id": "act-ai",
+      "selector": "#aiBtn",
+      "count": false,
+      "rect": [
+        "x",
+        "y",
+        "width",
+        "height",
+        "right"
+      ],
+      "style": [
+        "position"
+      ]
+    },
+    {
+      "id": "act-refresh",
+      "selector": "#refreshBtn",
+      "count": false,
+      "rect": [
+        "x",
+        "y",
+        "width",
+        "height",
+        "right"
+      ],
+      "style": [
+        "position"
+      ]
+    }
+  ],
+  "invariants": [
+    {
+      "id": "act-embedded",
+      "desc": "三按钮都在 .topbar 内且 position 非 fixed/absolute；没有 body>.act-group 浮层",
+      "js": "(() => { const ids=['actModeBtn','aiBtn','refreshBtn']; return ids.every((id)=>!!document.querySelector('.topbar #'+id)) && ids.every((id)=>!['fixed','absolute'].includes(getComputedStyle(document.getElementById(id)).position)) && document.querySelectorAll('body > .act-group').length === 0 })()"
+    },
+    {
+      "id": "act-order",
+      "desc": "从右到左 = 刷新 > AI > 模式切换（右端=刷新）；DOM 左→右反向",
+      "js": "(() => { const ids=['refreshBtn','aiBtn','actModeBtn']; const rs=ids.map((id)=>document.getElementById(id).getBoundingClientRect()); for(let i=1;i<rs.length;i++){ if(!(rs[i-1].right > rs[i].right + 10)) return false } const dom=Array.from(document.querySelectorAll('#actInline .act-btn')).map((e)=>e.id); return JSON.stringify(dom) === JSON.stringify(['actModeBtn','aiBtn','refreshBtn']) })()"
+    },
+    {
+      "id": "act-in-topbar",
+      "desc": "三按钮垂直落在顶栏内、都不超出顶栏；刷新最靠右（距顶栏右缘 ≤28px）",
+      "js": "(() => { const tb=document.querySelector('.topbar').getBoundingClientRect(); const ids=['actModeBtn','aiBtn','refreshBtn']; const rs=ids.map((id)=>document.getElementById(id).getBoundingClientRect()); const vertical=rs.every((r)=>r.top>=tb.top-1 && r.bottom<=tb.bottom+1 && r.right<=tb.right && r.left>=0); const rf=rs[2]; return vertical && tb.right-rf.right>=0 && tb.right-rf.right<=28 })()"
+    },
+    {
+      "id": "act-visible",
+      "desc": "三按钮可见、命中测试落在自己身上、热区宽高 ≥30",
+      "js": "(() => ['actModeBtn','aiBtn','refreshBtn'].every((id)=>{ const el=document.getElementById(id); const c=getComputedStyle(el); const r=el.getBoundingClientRect(); const hit=document.elementFromPoint(r.left+r.width/2, r.top+r.height/2); return c.display!=='none' && c.visibility==='visible' && r.width>=30 && r.height>=30 && !!(hit && el.contains(hit)) }))()"
+    },
+    {
+      "id": "theme-dots-kept",
+      "desc": "主题仍 8 色圆点、可见、独立于三按钮；点 cyber 后恢复 paper",
+      "js": "(() => { const root=document.documentElement; const dots=Array.from(document.querySelectorAll('#themeDots .theme-dot')); const ok=dots.length===8 && dots.every((d)=>d.getClientRects().length>0) && !document.querySelector('#actInline .theme-dot'); document.querySelector('#themeDots .theme-dot[data-theme-choice=\"cyber\"]').click(); const changed=root.dataset.theme==='cyber'; document.querySelector('#themeDots .theme-dot[data-theme-choice=\"paper\"]').click(); return ok && changed && root.dataset.theme==='paper' })()"
+    },
+    {
+      "id": "only-fab-floats",
+      "desc": "唯一浮层 = AI 光球：#aiFab fixed z≥92；三按钮不是 fixed 浮层",
+      "js": "(() => { const fab=document.getElementById('aiFab'); const c=getComputedStyle(fab); return c.position==='fixed' && parseInt(c.zIndex,10)>=92 && getComputedStyle(document.getElementById('actModeBtn')).position === 'relative' })()"
+    },
+    {
+      "id": "act-mode-toggle",
+      "desc": "模式按钮双态：点进驾驶舱（cdMode）再点回工作台；父文档无浮层动作组",
+      "js": "(() => { const btn=document.getElementById('actModeBtn'); btn.click(); const entered=document.body.classList.contains('cd-mode') && btn.getAttribute('aria-pressed')==='true'; const noFloat=document.querySelectorAll('body > .act-group').length===0; btn.click(); const left=!document.body.classList.contains('cd-mode') && btn.getAttribute('aria-pressed')==='false'; return entered && noFloat && left })()"
+    },
+    {
+      "id": "act-refresh-spin",
+      "desc": "点刷新立即 disabled+spin；tooltip 含飞书/微信/15 分钟",
+      "js": "(() => { const btn=document.getElementById('refreshBtn'); const t=btn.title; btn.click(); return btn.disabled===true && btn.classList.contains('spin') && t.indexOf('飞书')>=0 && t.indexOf('微信')>=0 && t.indexOf('15 分钟')>=0 })()"
+    },
+    {
+      "id": "act-contrast-4themes",
+      "desc": "paper/sand/mist/cyber 四主题下三图标颜色 vs 顶栏底色 对比 ≥4.5",
+      "js": "(() => { const root=document.documentElement; const prev=root.dataset.theme; const tb=document.querySelector('.topbar'); const lin=(v)=>{v=v/255;return v<=0.04045?v/12.92:Math.pow((v+0.055)/1.055,2.4)}; const lum=(c)=>0.2126*lin(c[0])+0.7152*lin(c[1])+0.0722*lin(c[2]); const ratio=(a,b)=>{const hi=Math.max(a,b),lo=Math.min(a,b);return (hi+0.05)/(lo+0.05)}; const parse=(s)=>{const m=s.match(/[\\d.]+/g).map(Number).slice(0,3); return m.every((v)=>v<=1.001)?m.map((v)=>v*255):m}; const out={}; for(const th of ['paper','sand','mist','cyber']){ root.dataset.theme=th; const bg=lum(parse(getComputedStyle(tb).backgroundColor)); out[th]={mode:Math.round(ratio(lum(parse(getComputedStyle(document.getElementById('actModeBtn')).color)),bg)*100)/100, ai:Math.round(ratio(lum(parse(getComputedStyle(document.getElementById('aiBtn')).color)),bg)*100)/100, refresh:Math.round(ratio(lum(parse(getComputedStyle(document.getElementById('refreshBtn')).color)),bg)*100)/100} } root.dataset.theme=prev; window.__actContrast=out; return Object.values(out).every((v)=>v.mode>=4.5 && v.ai>=4.5 && v.refresh>=4.5) })()"
+    },
+    {
+      "id": "no-h-overflow",
+      "desc": "1440 视口无横向溢出",
+      "js": "document.documentElement.scrollWidth <= innerWidth + 1"
+    }
+  ]
+}

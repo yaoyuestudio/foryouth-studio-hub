@@ -1,0 +1,34 @@
+{
+  "name": "hub-voice-ui",
+  "note": "长按 Agent 光球语音输入 UI（轻量版）：#voicePop 默认隐藏、含复制/填进搜索/取消按钮、aria-live；失败态重试按钮；与 550ms 长按/700ms 吞 click 的代码契约同在",
+  "url": "/console.html?workbench=1",
+  "viewport": [
+    1440,
+    1000
+  ],
+  "ready": "window.__PSH__ && document.querySelector('#aiFab')",
+  "settle": 700,
+  "targets": [],
+  "invariants": [
+    {
+      "id": "voice-pop-present",
+      "desc": "#voicePop 存在、默认隐藏、aria-live=polite、固定浮层 z≥92",
+      "js": "(() => { const p=document.getElementById('voicePop'); if(!p) return false; const c=getComputedStyle(p); return p.hidden && p.getAttribute('aria-live')==='polite' && c.position==='fixed' && parseInt(c.zIndex,10)>=92 })()"
+    },
+    {
+      "id": "voice-actions",
+      "desc": "结果/失败态按钮齐备：复制、填进搜索、取消、重试（retry 默认隐藏；面板默认整体隐藏）",
+      "js": "(() => { const acts=document.getElementById('voiceActs'); if(!acts) return false; const has=(act)=>{ const b=document.querySelector('[data-voice-act=\"'+act+'\"]'); return !!b && b.tagName==='BUTTON' }; const retry=document.querySelector('[data-voice-act=\"retry\"]'); return has('copy') && has('search') && has('cancel') && has('retry') && !!retry.hidden })()"
+    },
+    {
+      "id": "voice-fab-title",
+      "desc": "FAB title 告知长按语音（可发现性），不改变 aria-label 语义",
+      "js": "(() => { const f=document.getElementById('aiFab'); return f.title.indexOf('长按语音')>=0 && f.getAttribute('aria-label')==='AI 副驾' })()"
+    },
+    {
+      "id": "voice-no-autosend",
+      "desc": "语音结果不自动发送：对话框无发送按钮、仅有复制/填搜索/取消/重试",
+      "js": "(() => { const acts=Array.from(document.querySelectorAll('#voicePop [data-voice-act]')); return acts.length===4 && acts.every((b)=>['copy','search','cancel','retry'].indexOf(b.dataset.voiceAct)>=0) })()"
+    }
+  ]
+}

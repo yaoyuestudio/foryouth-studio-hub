@@ -1,0 +1,49 @@
+{
+  "name": "hub-page-reload",
+  "note": "刷新页面按钮：左栏底部显眼入口 + 驾驶舱 HUD 注入；点击触发 reload（防连点）、Alt+R 同效；不改 deck.js/deck.css",
+  "url": "/console.html?workbench=1",
+  "viewport": [
+    1440,
+    1000
+  ],
+  "ready": "window.__PSH__ && document.querySelector('#reloadBtn')",
+  "settle": 800,
+  "tolerance": 1,
+  "targets": [
+    {
+      "id": "reload",
+      "selector": "#reloadBtn",
+      "count": false,
+      "rect": [
+        "width",
+        "height"
+      ],
+      "style": [
+        "color",
+        "backgroundColor"
+      ]
+    }
+  ],
+  "invariants": [
+    {
+      "id": "reload-button-sidebar",
+      "desc": "左栏底部有可见「刷新页面」按钮（侧栏内、非浮层），aria/title 说明 Host 代码更新需重载插件",
+      "js": "(() => { const b=document.getElementById('reloadBtn'); if(!b) return false; const r=b.getBoundingClientRect(); const c=getComputedStyle(b); return b.closest('#side')!==null && b.closest('.side-foot')!==null && r.width>60 && r.height>=24 && c.display!=='none' && b.title.indexOf('刷新页面')>=0 && b.title.indexOf('插件')>=0 && b.getAttribute('aria-label')==='刷新页面' })()"
+    },
+    {
+      "id": "reload-click-once",
+      "desc": "点击触发 reload；连点只执行一次（防连点）",
+      "js": "(() => { const b=document.getElementById('reloadBtn'); let n=0; window.__PSH_TEST_RELOAD__=()=>{n++}; window.__PSH_RELOAD_COUNT__=0; b.click(); b.click(); const ok=window.__PSH_RELOAD_COUNT__===1 && n===1; delete window.__PSH_TEST_RELOAD__; return ok })()"
+    },
+    {
+      "id": "reload-no-topbar-shift",
+      "desc": "按钮不在顶栏动作组内，顶栏高度不因它变化",
+      "js": "(() => { const b=document.getElementById('reloadBtn'); const tb=document.querySelector('.topbar'); const ai=document.getElementById('actInline'); return !!b && !ai.contains(b) && b.closest('.topbar')===null && tb.getBoundingClientRect().height<=64 })()"
+    },
+    {
+      "id": "reload-alt-hint",
+      "desc": "按钮 title 带 Alt+R 提示（Alt+R 同效由 selftest 验证）",
+      "js": "(() => { const b=document.getElementById('reloadBtn'); return b.title.indexOf('Alt+R')>=0 })()"
+    }
+  ]
+}

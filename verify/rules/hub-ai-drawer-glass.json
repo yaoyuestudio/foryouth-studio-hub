@@ -1,0 +1,25 @@
+{
+  "name": "hub-ai-drawer-glass",
+  "note": "毛玻璃主题下 AI 副驾抽屉必须仍是 fixed 浮层：右下/整屏高/在驾驶舱之上（2026-12-11 修：glass 主题的 position:relative 把 .drawer 从 fixed 甩成流元素，面板跑到左上、高度撑到 1880px、像掉在驾驶舱下层）",
+  "url": "/console.html?deck=1&theme=glass-night",
+  "viewport": [
+    1440,
+    1000
+  ],
+  "ready": "document.body.classList.contains('cd-mode') && (() => { const f = document.querySelector('#cdFrame'); return !!(f && f.contentDocument && f.contentDocument.querySelectorAll('.node').length) })()",
+  "settle": 2500,
+  "tolerance": 1,
+  "targets": [],
+  "invariants": [
+    {
+      "id": "glass-drawer-stays-fixed",
+      "desc": "玻璃主题下点 FAB：抽屉 computed position=fixed、贴右（right≈视口宽）、整屏高（top≈0、bottom≈视口高）、z 高于遮罩与 cdHost",
+      "js": "(() => { const st = document.createElement('style'); st.textContent = '#drawer,.scrim{transition:none!important}'; document.head.appendChild(st); document.querySelector('#aiFab').click(); const d = document.querySelector('#drawer'), scrim = document.querySelector('#scrim'), host = document.querySelector('#cdHost'); const r = d.getBoundingClientRect(); const cs = getComputedStyle(d); const z = (el) => parseInt(getComputedStyle(el).zIndex, 10); const ok = cs.position === 'fixed' && Math.abs(r.right - window.innerWidth) <= 1 && Math.abs(r.top) <= 1 && Math.abs(r.bottom - window.innerHeight) <= 1 && z(d) > z(scrim) && z(scrim) > z(host); document.getElementById('drawerClose').click(); st.remove(); return ok })()"
+    },
+    {
+      "id": "glass-drawer-not-in-flow",
+      "desc": "抽屉不能回到文档流（left 不是 0、宽度不超过 500、高度不超过视口高+2）",
+      "js": "(() => { document.querySelector('#aiFab').click(); const d = document.querySelector('#drawer'); const r = d.getBoundingClientRect(); const ok = r.left > 100 && r.width <= 500 && r.height <= window.innerHeight + 2; document.getElementById('drawerClose').click(); return ok })()"
+    }
+  ]
+}

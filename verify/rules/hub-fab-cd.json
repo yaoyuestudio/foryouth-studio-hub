@@ -1,0 +1,73 @@
+{
+  "name": "hub-fab-cd",
+  "note": "AI 副驾固定悬浮能量球（Siri 式 · 三维驾驶舱 body.cd-mode）：48×48、右下 22px、可见且命中在按钮上、z-index 高于 #cdHost(60)；点 FAB 后抽屉真显示（display:flex / 宽 432 / 整屏高 / 层级 抽屉96 > 遮罩95 > FAB92 > cdHost60，2026-12-11 修被上下夹住），关闭键可点、点空白可关、抽屉可滚动",
+  "url": "/console.html?deck=1",
+  "viewport": [
+    1440,
+    1000
+  ],
+  "ready": "document.body.classList.contains('cd-mode') && (() => { const f = document.querySelector('#cdFrame'); return !!(f && f.contentDocument && f.contentDocument.querySelectorAll('.node').length) })()",
+  "settle": 2500,
+  "tolerance": 1,
+  "targets": [
+    {
+      "id": "ai-fab",
+      "selector": "#aiFab",
+      "count": false,
+      "rect": [
+        "width",
+        "height",
+        "right",
+        "bottom"
+      ],
+      "style": [
+        "position",
+        "display",
+        "visibility",
+        "zIndex"
+      ]
+    }
+  ],
+  "invariants": [
+    {
+      "id": "cd-mode-active",
+      "desc": "确实是三维驾驶舱模式（body.cd-mode、顶栏被隐藏、cdHost 铺满）",
+      "js": "(() => { const host = document.querySelector('#cdHost'); return document.body.classList.contains('cd-mode') && host.hidden === false && getComputedStyle(document.querySelector('.topbar')).display === 'none' })()"
+    },
+    {
+      "id": "fab-visible-in-cd",
+      "desc": "驾驶舱下按钮仍可见，且命中测试落在按钮上（浮在全屏 iframe 之上）",
+      "js": "(() => { const fab = document.querySelector('#aiFab'); const cs = getComputedStyle(fab); const r = fab.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width/2, r.top + r.height/2); return cs.display !== 'none' && cs.visibility === 'visible' && Number(cs.opacity) > 0.5 && r.width >= 44 && !!(hit && fab.contains(hit)) })()"
+    },
+    {
+      "id": "fab-above-cdhost",
+      "desc": "z-index 高于全屏驾驶舱 #cdHost(60)，且 ≥92",
+      "js": "(() => { const fabZ = parseInt(getComputedStyle(document.querySelector('#aiFab')).zIndex, 10); const hostZ = parseInt(getComputedStyle(document.querySelector('#cdHost')).zIndex, 10); return fabZ >= 92 && fabZ > hostZ })()"
+    },
+    {
+      "id": "fab-size-in-cd",
+      "desc": "驾驶舱下尺寸仍是 46–50px（当前 48，不被 cd-mode 规则缩掉）",
+      "js": "(() => { const r = document.querySelector('#aiFab').getBoundingClientRect(); return r.width >= 46 && r.width <= 50 && Math.abs(r.width - r.height) <= 1 })()"
+    },
+    {
+      "id": "fab-not-hidden-by-cd-rules",
+      "desc": "cd-mode 的 display:none !important 名单没有误伤按钮（按钮本身及其祖先都没被隐藏）",
+      "js": "(() => { let el = document.querySelector('#aiFab'); while (el && el !== document.documentElement) { if (getComputedStyle(el).display === 'none') return false; el = el.parentElement } return true })()"
+    },
+    {
+      "id": "cd-fab-opens-visible-drawer",
+      "desc": "驾驶舱里点 FAB：抽屉 display:flex / 宽 >300 / 整屏高（top=0、bottom=视口高）/ 抽屉 z > 遮罩 z > FAB 92 > cdHost 60，遮罩显示，关闭键命中在关闭键上、FAB 不挡它",
+      "js": "(() => { const st = document.createElement('style'); st.textContent = '#drawer,.scrim{transition:none!important}'; document.head.appendChild(st); const fab = document.querySelector('#aiFab'); fab.click(); const d = document.querySelector('#drawer'); const scrim = document.querySelector('#scrim'); const dr = d.getBoundingClientRect(); const close = document.querySelector('#drawerClose'); const cr = close.getBoundingClientRect(); const hit = document.elementFromPoint(cr.left + cr.width/2, cr.top + cr.height/2); const z = (el) => parseInt(getComputedStyle(el).zIndex, 10); const ok = d.classList.contains('open') && getComputedStyle(d).display === 'flex' && getComputedStyle(d).visibility === 'visible' && dr.width > 300 && Math.abs(dr.top) <= 1 && Math.abs(dr.bottom - window.innerHeight) <= 1 && z(d) > z(scrim) && z(scrim) > z(fab) && z(fab) > z(document.querySelector('#cdHost')) && getComputedStyle(scrim).display === 'block' && !!(hit && (hit === close || close.contains(hit))) && getComputedStyle(document.querySelector('#drawerBody')).overflowY === 'auto'; document.querySelector('#drawerClose').click(); st.remove(); return ok })()"
+    },
+    {
+      "id": "cd-drawer-close-click",
+      "desc": "驾驶舱抽屉右上角关闭键可点（点后 open 移除、display 回到 none）",
+      "js": "(() => { document.querySelector('#aiFab').click(); const d = document.querySelector('#drawer'); if (!d.classList.contains('open')) return false; document.querySelector('#drawerClose').click(); return !d.classList.contains('open') && getComputedStyle(d).display === 'none' })()"
+    },
+    {
+      "id": "cd-drawer-scrim-close",
+      "desc": "驾驶舱抽屉打开时点空白（#scrim）能关",
+      "js": "(() => { document.querySelector('#aiFab').click(); const d = document.querySelector('#drawer'); const scrim = document.querySelector('#scrim'); if (!d.classList.contains('open') || getComputedStyle(scrim).display !== 'block') return false; scrim.click(); return !d.classList.contains('open') })()"
+    }
+  ]
+}

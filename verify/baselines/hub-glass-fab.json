@@ -1,0 +1,27 @@
+{
+  "name": "hub-glass-fab",
+  "generatedAt": "2026-12-10T16:45:56.286Z",
+  "url": "http://127.0.0.1:18805/console.html?workbench=1",
+  "viewport": [
+    1440,
+    1000
+  ],
+  "note": "工作台玻璃边光（上下亮/左右暗，mask 边带 + to-right 渐变，非玻璃不变）+ AI 光球水滴晃动（按 1.085,.905 / 松手 560ms linear 两次过冲 / origin 50% 88% / 核心已摘 backdrop-filter / reduced-motion 全关）",
+  "targets": {
+    "panel": {
+      "selector": "#deck .panel",
+      "count": 1,
+      "rect": {
+        "x": 292,
+        "y": 74,
+        "width": 980,
+        "height": 800,
+        "right": 1272,
+        "bottom": 874
+      },
+      "style": {
+        "position": "relative"
+      }
+    }
+  }
+}

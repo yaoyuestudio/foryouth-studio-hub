@@ -1,0 +1,30 @@
+{
+  "name": "hub-fab-cd",
+  "generatedAt": "2026-12-10T16:33:13.044Z",
+  "url": "http://127.0.0.1:18805/console.html?deck=1",
+  "viewport": [
+    1440,
+    1000
+  ],
+  "note": "AI 副驾固定悬浮能量球（Siri 式 · 三维驾驶舱 body.cd-mode）：72×72、右下 22px、可见且命中在按钮上、z-index 高于 #cdHost(60)；点 FAB 后抽屉真显示（display:flex / 宽 432 / z 94，2026-12-11 修复），关闭键可点、点空白可关、抽屉可滚动",
+  "targets": {
+    "ai-fab": {
+      "selector": "#aiFab",
+      "count": 1,
+      "rect": {
+        "x": 1370,
+        "y": 930,
+        "width": 48,
+        "height": 48,
+        "right": 1418,
+        "bottom": 978
+      },
+      "style": {
+        "position": "fixed",
+        "display": "grid",
+        "visibility": "visible",
+        "zIndex": "92"
+      }
+    }
+  }
+}

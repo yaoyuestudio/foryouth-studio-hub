@@ -1,0 +1,72 @@
+{
+  "name": "hub-deck",
+  "note": "三维驾驶舱（iframe 内）：节点尺寸、顶栏高度、Aa 按钮尺寸、内部无横向溢出",
+  "url": "/console.html?deck=1",
+  "viewport": [
+    1440,
+    1000
+  ],
+  "ready": "(() => { const f = document.querySelector('#cdFrame'); return !!(f && f.contentDocument && f.contentDocument.querySelectorAll('.node').length) })()",
+  "settle": 2500,
+  "tolerance": 1,
+  "targets": [
+    {
+      "id": "node",
+      "selector": ".node",
+      "frame": "#cdFrame",
+      "count": false,
+      "rect": [
+        "width",
+        "height"
+      ],
+      "style": [
+        "width",
+        "height"
+      ]
+    },
+    {
+      "id": "topbar",
+      "selector": ".topbar",
+      "frame": "#cdFrame",
+      "style": [
+        "height"
+      ]
+    },
+    {
+      "id": "type-btn",
+      "selector": ".type-btn",
+      "frame": "#cdFrame",
+      "style": [
+        "fontSize",
+        "fontWeight",
+        "height"
+      ]
+    }
+  ],
+  "invariants": [
+    {
+      "id": "no-h-overflow",
+      "desc": "驾驶舱内部无横向溢出",
+      "frame": "#cdFrame",
+      "js": "document.documentElement.scrollWidth <= window.innerWidth + 1"
+    },
+    {
+      "id": "node-count",
+      "desc": "驾驶舱节点 ≥6（2026-12-10 工作流 6 节点：创作/运营/定档/拍摄/后期/资金）",
+      "frame": "#cdFrame",
+      "js": "document.querySelectorAll('.node').length >= 6"
+    },
+    {
+      "id": "unified-surface",
+      "desc": "三栏共用一块背景（2026-12-11 对齐 Qoder）：左右栏无底色/无边框/无投影，场景无底色无边框，只有 .cockpit 一层底 + 圆角",
+      "frame": "#cdFrame",
+      "js": "(() => {\n  const g = (s) => { const el = document.querySelector(s); return el ? getComputedStyle(el) : null };\n  const railL = g('.rail-left'), railR = g('.rail-right'), scene = g('#world'), cock = g('.cockpit');\n  if (!railL || !railR || !scene || !cock) return false;\n  const norm = (v) => String(v).replace(/\\s+/g, '');\n  const clear = (c) => norm(c) === 'rgba(0,0,0,0)' || norm(c) === 'transparent';\n  return clear(railL.backgroundColor) && clear(railR.backgroundColor)\n    && clear(scene.borderTopColor) && clear(scene.backgroundColor)\n    && !clear(cock.backgroundColor)\n    && norm(railL.boxShadow) === 'none'\n    && parseFloat(cock.borderTopLeftRadius) >= 10\n})()"
+    },
+    {
+      "id": "bg-window-unified",
+      "desc": "背景窗口对齐 Qoder 整窗（2026-12-11）：.cockpit 从标题行下缘直伸到舞台下缘（跨底栏行），底栏压在背景上",
+      "frame": "#cdFrame",
+      "js": "(() => { const q=(s)=>document.querySelector(s); const st=q('.stage').getBoundingClientRect(), hd=q('.stage-head').getBoundingClientRect(), ck=q('.cockpit').getBoundingClientRect(), ch=q('.stage-chrome').getBoundingClientRect(); const p=parseFloat(getComputedStyle(q('.stage')).paddingBottom)||0; return Math.abs(ck.top-hd.bottom)<=0.5 && Math.abs(ck.bottom-(st.bottom-p))<=0.5 && Math.abs(ch.bottom-ck.bottom)<=0.5 && ck.height>ch.height; })()"
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "name": "hub-wechat",
+  "generatedAt": "2026-12-09T10:19:52.870Z",
+  "url": "http://127.0.0.1:18801/wechat.html",
+  "viewport": [
+    1440,
+    1000
+  ],
+  "note": "微信客资页：关闭键尺寸/字号、抽屉标题让位、无横向溢出",
+  "targets": {
+    "close-x": {
+      "selector": ".ui-x",
+      "count": 2,
+      "rect": {
+        "x": 1857.6,
+        "y": 1,
+        "width": 22,
+        "height": 22,
+        "right": 1879.6,
+        "bottom": 23
+      },
+      "style": {
+        "fontSize": "7.5px",
+        "fontWeight": "400",
+        "width": "22px",
+        "height": "22px"
+      }
+    },
+    "drawer-head": {
+      "selector": ".drawer-head",
+      "count": 2,
+      "rect": {
+        "x": 1449.6,
+        "y": 0,
+        "width": 431,
+        "height": 70.3,
+        "right": 1880.6,
+        "bottom": 70.3
+      },
+      "style": {
+        "paddingRight": "52px"
+      }
+    }
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "name": "hub-wechat",
+  "note": "微信客资页：关闭键尺寸/字号、抽屉标题让位、无横向溢出",
+  "url": "/wechat.html",
+  "viewport": [1440, 1000],
+  "ready": "document.readyState === 'complete'",
+  "settle": 1200,
+  "tolerance": 1,
+  "targets": [
+    {
+      "id": "close-x",
+      "selector": ".ui-x",
+      "count": false,
+      "rect": ["width", "height"],
+      "style": ["fontSize", "fontWeight", "width", "height"]
+    },
+    { "id": "drawer-head", "selector": ".drawer-head", "style": ["paddingRight"] }
+  ],
+  "invariants": [
+    {
+      "id": "no-h-overflow",
+      "desc": "1440 视口无横向溢出",
+      "js": "document.documentElement.scrollWidth <= window.innerWidth + 1"
+    },
+    {
+      "id": "close-count",
+      "desc": "关闭键 ≥2",
+      "js": "document.querySelectorAll('.ui-x').length >= 2"
+    },
+    {
+      "id": "fx-independence",
+      "desc": "130% 字号下关闭键仍 7.5px / 400",
+      "js": "(() => { const el = document.querySelector('.ui-x'); if (!el) return false; const r = document.documentElement; r.style.setProperty('--fs', '1.3'); r.style.setProperty('--fw-shift', '100'); const cs = getComputedStyle(el); const ok = cs.fontSize === '7.5px' && cs.fontWeight === '400'; r.style.removeProperty('--fs'); r.style.removeProperty('--fw-shift'); return ok })()"
+    }
+  ]
+}

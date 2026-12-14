@@ -1,0 +1,63 @@
+{
+  "name": "hub-actgroup-narrow",
+  "note": "三按钮嵌顶栏（390 窄屏）：不换行/不横向溢出、仍在 topbar 内、从右到左=刷新/AI/模式",
+  "url": "/console.html?workbench=1",
+  "viewport": [
+    390,
+    844
+  ],
+  "ready": "window.__PSH__ && document.querySelector('#actInline #refreshBtn')",
+  "settle": 700,
+  "tolerance": 1,
+  "targets": [
+    {
+      "id": "topbar",
+      "selector": ".topbar",
+      "count": false,
+      "rect": [
+        "x",
+        "y",
+        "width",
+        "height",
+        "right"
+      ]
+    },
+    {
+      "id": "act-inline",
+      "selector": "#actInline",
+      "count": false,
+      "rect": [
+        "x",
+        "y",
+        "width",
+        "height",
+        "right"
+      ],
+      "style": [
+        "position"
+      ]
+    }
+  ],
+  "invariants": [
+    {
+      "id": "narrow-no-overflow",
+      "desc": "390 视口无横向溢出",
+      "js": "document.documentElement.scrollWidth <= innerWidth + 1"
+    },
+    {
+      "id": "narrow-in-topbar",
+      "desc": "三按钮都在 topbar 内、不被裁切、命中可用",
+      "js": "(() => { const tb=document.querySelector('.topbar').getBoundingClientRect(); return ['actModeBtn','aiBtn','refreshBtn'].every((id)=>{ const el=document.getElementById(id); const r=el.getBoundingClientRect(); const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2); return r.left>=0 && r.right<=innerWidth && r.top>=tb.top-1 && r.bottom<=tb.bottom+1 && !!(hit&&el.contains(hit)) }) })()"
+    },
+    {
+      "id": "narrow-order",
+      "desc": "窄屏下仍从右到左 = 刷新 > AI > 模式",
+      "js": "(() => { const ids=['refreshBtn','aiBtn','actModeBtn']; const rs=ids.map((id)=>document.getElementById(id).getBoundingClientRect()); for(let i=1;i<rs.length;i++){ if(!(rs[i-1].right > rs[i].right + 5)) return false } return true })()"
+    },
+    {
+      "id": "narrow-single-row",
+      "desc": "三按钮同一行（top 差 ≤2px）",
+      "js": "(() => { const ts=['actModeBtn','aiBtn','refreshBtn'].map((id)=>document.getElementById(id).getBoundingClientRect().top); return Math.max(...ts)-Math.min(...ts) <= 2 })()"
+    }
+  ]
+}
