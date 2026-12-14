@@ -139,8 +139,8 @@
   function addDay(day, n) { const d = new Date(day + 'T00:00:00'); d.setDate(d.getDate() + n); return localDay(d); }
   function railCount(id) {
     if (id === 'ops') { const r = (INQ().reminder && INQ().reminder.stats) || {}; const n = (r.b || 0) + (r.c || 0); return n ? String(n) : ''; }
-    if (id === 'booking') { const n = O().filter((x) => x.pay === '未付定金' && x.day && x.day < TODAY()).length; return n ? String(n) : ''; }
-    if (id === 'shoot') { const lim = addDay(TODAY(), 14); const n = O().filter((x) => x.day && x.day >= TODAY() && x.day <= lim).length; return n ? String(n) : ''; }
+    if (id === 'booking') { const n = O().filter((x) => orderNeedsDeposit(x) && x.day && x.day < TODAY()).length; return n ? String(n) : ''; }
+    if (id === 'shoot') { const lim = addDay(TODAY(), 14); const n = O().filter((x) => notCancelled(x) && x.day && x.day >= TODAY() && x.day <= lim).length; return n ? String(n) : ''; }
     if (id === 'post') return RET().length ? String(RET().length) : '';
     if (id === 'fund') return COLLECT().length ? String(COLLECT().length) : '';
     if (id === 'create') { const n = RET().filter((x) => /完成/.test(String(x.progress || ''))).length; return n ? String(n) : ''; }
@@ -307,13 +307,14 @@
     const t = TODAY();
     const map = {};
     O().forEach((x) => {
-      if (!x.day || x.day >= t || x.free) return;
-      if (x.pay === '已付余款' || x.pay === '已付全款') return;
+      if (x.cancelled || !x.day || x.day >= t || x.free) return;
+      const bal = orderBalance(x);
+      if (!(bal > 0)) return;
       const k = String(x.ref || '').trim();
       if (!k) return;
       if (!map[k]) map[k] = { name: k, n: 0, amount: 0 };
       map[k].n += 1;
-      map[k].amount += x.price || 0;
+      map[k].amount += bal;
     });
     const all = Object.keys(map).map((k) => map[k]).sort((a, b) => b.amount - a.amount);
     const rows = all.slice(0, limit || 5);
@@ -325,6 +326,33 @@
   const INQ = () => (SNAP && SNAP.inquiry) || {};
   const TODAY = () => (SNAP && SNAP.today) || new Date().toISOString().slice(0, 10);
   const byId = (arr, id) => arr.find((x) => String(x.id) === String(id) || String(x.recordId) === String(id));
+  /* 应收只算未收部分：优先用快照的 balance 字段（collect.py 唯一口径）；
+     旧快照没有 balance 时按同一规则兜底。已结清 / 免单 / 退单余额为 0（issue #1-01/02/03）。 */
+  const orderBalance = (o) => {
+    if (!o) return 0;
+    if (o.balance != null) return Math.max(0, Number(o.balance) || 0);
+    if (o.cancelled || o.settled || o.free) return 0;
+    return Math.max(0, (Number(o.price) || 0) - (Number(o.deposit) || 0));
+  };
+  /* 是否还在等定金：快照 needsDeposit 优先；旧快照按「未结清/未免单/有余额/定金 0」兜底。 */
+  const orderNeedsDeposit = (o) => {
+    if (!o || o.cancelled) return false;
+    if (o.needsDeposit != null) return !!o.needsDeposit;
+    if (o.settled || o.free) return false;
+    return orderBalance(o) > 0 && (Number(o.deposit) || 0) <= 0;
+  };
+  const notCancelled = (o) => !(o && o.cancelled);
+  /* 本年 / 上年从快照日期推导，跨年不再写死（issue #1-11）。 */
+  const inqYears = () => {
+    const cur = Number(String(TODAY()).slice(0, 4)) || new Date().getFullYear();
+    return { cur: String(cur), prev: String(cur - 1), curNum: cur, prevNum: cur - 1 };
+  };
+  /* 完整日期 + 时间（旧快照提示用，issue #1-04）。 */
+  const stampFull = (v) => {
+    const s = String(v || '');
+    const m = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})/.exec(s);
+    return m ? (m[1] + ' ' + m[2]) : (s ? s.slice(0, 16) : '未知时间');
+  };
 
   /* ------------------------------------------------ 催图 / 催款（两个独立端口）
      ⚠️ 开源版：下面是**演示数据**（人名 / wxid / 订单号全部是假值，示例·X 开头），
@@ -865,15 +893,29 @@
   }
   async function refreshDeckData() {
     toast('正在重拉飞书快照…');
+    let fresh = null;
+    let reason = '';
     try {
-      try { await api('refresh'); } catch (e) { /* 接口失败也回落到上次快照 */ }
-      SNAP = await api('snapshot');
+      fresh = await api('refresh');
+      if (fresh && fresh.stale) { reason = fresh.staleReason || '拉取失败，返回了旧快照'; fresh = null; }
+    } catch (e) {
+      reason = (e && e.message) || String(e);
+    }
+    if (fresh) {
+      SNAP = fresh;
       render();
       if (MODE === 'deck') { const f = deckFrame(); if (f) { DECK_READY = true; f.srcdoc = deckDocument(); setTimeout(ensureDeckReloadBtn, 80); } }
-      toast('快照已刷新 · ' + String((SNAP && SNAP.builtAt) || '').slice(11, 16));
-    } catch (e) {
-      toast('刷新失败：' + (e && e.message ? e.message : e));
+      toast('快照已刷新 · ' + stampFull(SNAP && SNAP.builtAt));
+      return;
     }
+    /* 失败不假装成功：保留旧快照，明确提示失败 + 旧快照完整日期时间（issue #1-04）。 */
+    if (!SNAP) {
+      try { const old = await api('snapshot'); if (old) SNAP = old; } catch (e) { /* 读不到就保持空 */ }
+    }
+    if (SNAP) SNAP = { ...SNAP, stale: true, staleReason: reason };
+    render();
+    if (MODE === 'deck') { const f = deckFrame(); if (f) { DECK_READY = true; f.srcdoc = deckDocument(); setTimeout(ensureDeckReloadBtn, 80); } }
+    toast('刷新失败：' + (reason || '未知原因') + ' · 仍显示旧快照 ' + stampFull(SNAP && SNAP.builtAt));
   }
   window.addEventListener('message', (event) => {
     const d = event && event.data;
@@ -938,9 +980,13 @@
     const months = INQ().months || [];
     const by = {};
     months.forEach((m) => { const y = m.ym.slice(0, 4); by[y] = by[y] || {}; by[y][Number(m.ym.slice(5, 7))] = m; });
-    const y2025 = by['2025'] || {}, y2026 = by['2026'] || {};
-    const a = Array.from({ length: 12 }, (_, i) => (y2025[i + 1] ? y2025[i + 1].persons : 0));
-    const b = Array.from({ length: 11 }, (_, i) => (y2026[i + 1] ? y2026[i + 1].persons : 0));
+    /* 年份从快照日期推导；上年画满 12 个月，本年画到当前月份（12 月快照就是 12 个点，
+       跨年自动切到去年 / 今年，不再写死 2026 / 2025、也不再漏掉 12 月）（issue #1-11）。 */
+    const yr = inqYears();
+    const yPrev = by[yr.prev] || {}, yCur = by[yr.cur] || {};
+    const curMonth = Math.min(12, Math.max(1, Number(String(TODAY()).slice(5, 7)) || 12));
+    const a = Array.from({ length: 12 }, (_, i) => (yPrev[i + 1] ? yPrev[i + 1].persons : 0));
+    const b = Array.from({ length: curMonth }, (_, i) => (yCur[i + 1] ? yCur[i + 1].persons : 0));
     const W = 430, H = 168, left = 22, right = 8, top = 12, bottom = 138, max = 55;
     const x = (i) => left + (i / 11) * (W - left - right);
     const y = (v) => bottom - (v / max) * (bottom - top);
@@ -959,9 +1005,10 @@
   }
 
   function agingRows(aging) {
-    const rows = (aging || []).filter((a) => a.label !== '无档期日');
+    /* 无档期日也画出来，账龄明细合计才能和应收总额对上（issue #1-10）。 */
+    const rows = (aging || []).slice();
     const max = Math.max.apply(null, rows.map((r) => r.amount).concat([1]));
-    return rows.map((r) => `<div class="aging-row"><span class="aging-label">${esc(r.label)}</span><span class="aging-track"><span class="aging-fill" style="width:${Math.max(2, (r.amount / max) * 100).toFixed(1)}%;background:${r.label === '90天以上' ? 'var(--coral)' : r.label === '未到期' ? 'var(--sky)' : r.label === '0-30天' ? 'var(--teal)' : 'var(--gold)'}"></span></span><span class="aging-amt">${r.count}单 · ${moneyW(r.amount)}</span></div>`).join('');
+    return rows.map((r) => `<div class="aging-row"><span class="aging-label">${esc(r.label)}</span><span class="aging-track"><span class="aging-fill" style="width:${Math.max(2, (r.amount / max) * 100).toFixed(1)}%;background:${r.label === '90天以上' ? 'var(--coral)' : r.label === '未到期' ? 'var(--sky)' : r.label === '0-30天' ? 'var(--teal)' : r.label === '无档期日' ? 'var(--text-3)' : 'var(--gold)'}"></span></span><span class="aging-amt">${r.count}单 · ${moneyW(r.amount)}</span></div>`).join('');
   }
 
   function statBox(label, num, foot, tone) {
@@ -1061,13 +1108,14 @@
     const debtRows = debt.rows.map((x) => srow('欠', 'cash', esc(x.name), x.n + ' 单 · ' + moneyW(x.amount), 'data-channel="' + esc(x.name) + '"')).join('');
     return stagePage('运营 · B 端渠道', '谁该走动？先动沉默最久、历史最多的。', [
       sc('①', '待办', '沉默渠道', (GROW().silentCount || silent.length) + ' 家', '', silent.map((x) => srow('B', 'lead', esc(x.name), '沉默 ' + x.silentDays + ' 天 · 历史 ' + x.n + ' 单 · ' + moneyW(x.amount), 'data-channel="' + esc(x.name) + '"')).join('') || empty('没有沉默渠道')),
-      sc('②', '在制', '渠道欠款（估）', moneyW(debt.top), '', '<div class="stg-note">Top5 合计 / 估算未对账 · 按订单「下单/推荐」原文聚合 · 已过档期未结清 · 成交价</div>' + (debtRows || empty('没有已过档期未结清的渠道单')) + '<div class="list-row"><span class="name">Top5 合计</span><span class="note">' + debt.topN + ' 单 / ' + moneyW(debt.top) + ' · 全渠道 ' + debt.n + ' 单 / ' + moneyW(debt.total) + '（还有 ' + (debt.all.length - debt.rows.length) + ' 家）</span></div><div class="list-row"><span class="name">B 端 / 渠道</span><span class="note">' + bch.length + ' 家 / 共 ' + CH().length + ' 家 · 90 天内派单 ' + (GROW().activeChannels90 || 0) + ' 家</span></div>' + jumpBar([['渠道台账', 'growth']])),
+      sc('②', '在制', '渠道欠款（估）', moneyW(debt.top), '', '<div class="stg-note">Top5 合计 / 估算未对账 · 按订单「下单/推荐」原文聚合 · 已过档期未结清 · 未收部分（成交价 − 已收定金）</div>' + (debtRows || empty('没有已过档期未结清的渠道单')) + '<div class="list-row"><span class="name">Top5 合计</span><span class="note">' + debt.topN + ' 单 / ' + moneyW(debt.top) + ' · 全渠道 ' + debt.n + ' 单 / ' + moneyW(debt.total) + '（还有 ' + (debt.all.length - debt.rows.length) + ' 家）</span></div><div class="list-row"><span class="name">B 端 / 渠道</span><span class="note">' + bch.length + ' 家 / 共 ' + CH().length + ' 家 · 90 天内派单 ' + (GROW().activeChannels90 || 0) + ' 家</span></div>' + jumpBar([['渠道台账', 'growth']])),
       sc('③', '闸门', '本周必须动', '2 家', 'gate', gapRow('本周计划接触', '2 家（未记录）') + gapRow('接触结果', 'last_outcome 0/' + LEADS().length)),
       sc('④', '缺口', '这页依赖但没记录', '2', 'gap', gapRow('合作商字段', '只有名字/类型/老板/电话') + gapRow('返点 / 结算周期', '无字段'))
     ]);
   }
   function pgOpsC() {
     const inq = INQ();
+    const yr = inqYears();
     const rem = (inq.reminder && inq.reminder.stats) || {};
     const bs = LEADS().filter((x) => x.type === 'B').sort((a, b) => (b.days || 0) - (a.days || 0)).slice(0, 6);
     const today = TODAY(), thisYm = today.slice(0, 7);
@@ -1077,7 +1125,7 @@
     const prevPersons = ((months.find((m) => m.ym === prevYm)) || {}).persons || 0;
     return stagePage('运营 · C 端客资', '谁该联系？微信客资这周是什么样？', [
       sc('①', '待办', '该联系 B 端', (rem.b || 0) + ' 人', '', bs.map((l) => srow(l.type || 'B', 'lead', esc(l.name), (l.days == null ? '—' : l.days + ' 天前') + ' · 问过 ' + (l.count || 0) + ' 次', 'data-lead="' + esc(l.id) + '"')).join('') || empty('还没有该联系的客资')),
-      sc('②', '客资速览', '微信客资 · 截至今日', (rem.total || 0) + ' 人待联系', '', '<div class="stat-grid">' + statBox('客资总库', String(inq.total || 0), '飞书客资表', 'sky') + statBox('B 端待联系', String(rem.b || 0), '>30 天未联系', 'teal') + statBox('C 端待联系', String(rem.c || 0), '≤14 天未定档', 'gold') + statBox('本月联系', String(monthPersons), '上月 ' + prevPersons + ' 人 · 截至今日', 'coral') + '</div><div class="chart" style="height:150px;margin-top:8px">' + (months.length ? inquiryChart() : empty('还没有按月联系数据')) + '</div><div class="legend"><span><i class="dash"></i>2025</span><span><i class="solid"></i>2026</span></div>'),
+      sc('②', '客资速览', '微信客资 · 截至今日', (rem.total || 0) + ' 人待联系', '', '<div class="stat-grid">' + statBox('客资总库', String(inq.total || 0), '飞书客资表', 'sky') + statBox('B 端待联系', String(rem.b || 0), '>30 天未联系', 'teal') + statBox('C 端待联系', String(rem.c || 0), '≤14 天未定档', 'gold') + statBox('本月联系', String(monthPersons), '上月 ' + prevPersons + ' 人 · 截至今日', 'coral') + '</div><div class="chart" style="height:150px;margin-top:8px">' + (months.length ? inquiryChart() : empty('还没有按月联系数据')) + '</div><div class="legend"><span><i class="dash"></i>' + esc(yr.prev) + '</span><span><i class="solid"></i>' + esc(yr.cur) + '</span></div>'),
       sc('③', '闸门', '线索不能漏', '2 项', 'gate', gapRow('24h 内首次响应', '无响应时间字段') + gapRow('联系要有结果', '当前 0 条')),
       sc('④', '缺口', '这页依赖但没记录', '2', 'gap', gapRow('线索 ↔ 订单外键', '漏斗断，转化率算不出') + gapRow('首次响应时间', '无字段'))
     ]);
@@ -1093,10 +1141,14 @@
   }
 
   function pgIntakePending() {
-    const un = O().filter((x) => x.pay === '未付定金' && x.day && x.day < TODAY()).sort((a, b) => String(a.day).localeCompare(String(b.day)));
+    const un = O().filter((x) => orderNeedsDeposit(x) && x.day && x.day < TODAY()).sort((a, b) => String(a.day).localeCompare(String(b.day)));
+    const c = CORE();
+    const target60 = c.target60 || 36, booked60 = c.booked60 || 0;
+    const gap60 = c.gap60 == null ? Math.max(0, target60 - booked60) : c.gap60;
+    const over60 = c.over60 == null ? Math.max(0, booked60 - target60) : c.over60;
     return stagePage('定档 · 待定档', '这单怎么锁档？', [
       sc('①', '待办', '已拍未付定金', un.length + ' 单', '', un.slice(0, 6).map((o) => srow('待收', 'cash', esc(md(o.day)) + ' ' + esc(o.category || '') + ' · ' + moneyW(o.price), '定金 ' + moneyW(o.deposit || 0) + ' · ' + esc(o.pay || ''), 'data-order="' + esc(o.id) + '"')).join('') || empty('没有未付定金单')) + jumpBar([['订单台账', 'orders']]),
-      sc('②', '在制', '未来 60 天已锁档', (CORE().booked60 || 0) + ' 场', '', '<div class="list-row"><span class="name">目标</span><span class="note">' + (CORE().target60 || 36) + ' 场 · 缺口 ' + (CORE().gap60 || 0) + ' 场</span></div><div class="list-row"><span class="name">可售空档</span><span class="note">' + (CORE().gap60 || 0) + ' 个</span></div>' + jumpBar([['拍摄档期', 'shoot']])),
+      sc('②', '在制', '未来 60 天已锁档', booked60 + ' 场', '', '<div class="list-row"><span class="name">目标</span><span class="note">' + target60 + ' 场 · ' + (over60 > 0 ? '超额 ' + over60 + ' 场' : '缺口 ' + gap60 + ' 场') + '</span></div><div class="list-row"><span class="name">可售空档</span><span class="note">' + gap60 + ' 个</span></div>' + jumpBar([['拍摄档期', 'shoot']])),
       sc('③', '闸门', '不过不许锁档', '1 项', 'gate', gapRow('定金到账 + 合同签', '当前无校验（未收定金也能锁档）')),
       sc('④', '缺口', '这页依赖但没记录', '2', 'gap', gapRow('报价单结构', '套餐 / 精修 / 交付 / 定金') + gapRow('合同状态', '无字段'))
     ]);
@@ -1112,10 +1164,11 @@
   }
   function pgIntakeFunnel() {
     const y = INQ().years || [];
-    const y26 = (y.find((x) => x.year === '2026') || {}).persons || 0;
-    const y25 = (y.find((x) => x.year === '2025') || {}).persons || 0;
+    const yr = inqYears();
+    const y26 = (y.find((x) => x.year === yr.cur) || {}).persons || 0;
+    const y25 = (y.find((x) => x.year === yr.prev) || {}).persons || 0;
     return stagePage('定档 · 漏斗', '联系到成交，掉在哪？', [
-      sc('①', '待办', '漏斗', '3 段', '', '<div class="list-row"><span class="name">2026 联系（人）</span><span class="note">' + y26 + ' 人</span></div><div class="list-row"><span class="name">2026 成交（单）</span><span class="note">' + (CORE().yearCount || 0) + ' 单</span></div><div class="list-row"><span class="name">2025 联系（人）</span><span class="note">' + y25 + ' 人</span></div>'),
+      sc('①', '待办', '漏斗', '3 段', '', '<div class="list-row"><span class="name">' + esc(yr.cur) + ' 联系（人）</span><span class="note">' + y26 + ' 人</span></div><div class="list-row"><span class="name">' + esc(yr.cur) + ' 成交（单）</span><span class="note">' + (CORE().yearCount || 0) + ' 单</span></div><div class="list-row"><span class="name">' + esc(yr.prev) + ' 联系（人）</span><span class="note">' + y25 + ' 人</span></div>'),
       sc('②', '在制', '已报价待定', '—', '', empty('无「已报价」状态，漏斗第二段是空的。')),
       sc('③', '闸门', '漏斗要可信', '1 项', 'gate', gapRow('线索 ↔ 订单外键', '没有 → 以上三段不能相除')),
       sc('④', '缺口', '这页依赖但没记录', '2', 'gap', gapRow('报价 / 定金 / 锁档时间点', '无字段') + gapRow('流失原因', '无字段'))
@@ -1123,9 +1176,9 @@
   }
   function pgShootWeek() {
     const lim = addDay(TODAY(), 14);
-    const up = O().filter((x) => x.day && x.day >= TODAY() && x.day <= lim).sort((a, b) => String(a.day).localeCompare(String(b.day)));
+    const up = O().filter((x) => notCancelled(x) && x.day && x.day >= TODAY() && x.day <= lim).sort((a, b) => String(a.day).localeCompare(String(b.day)));
     return stagePage('拍摄 · 本周档期', '这周拍什么、准备什么、谁去？', [
-      sc('①', '待办', '未来 14 天', up.length + ' 场', '', up.map((o) => srow(md(o.day).slice(3), 'book', esc(o.category || '') + ' · ' + esc(o.client || o.ref || ''), moneyW(o.price) + ' · 定金' + ((o.deposit || 0) > 0 ? '已收' : '未收') + ' · ' + esc(o.photographer || '主拍未填'), 'data-order="' + esc(o.id) + '"')).join('') || empty('未来 14 天没有拍摄')),
+      sc('①', '待办', '未来 14 天', up.length + ' 场', '', up.map((o) => srow(md(o.day).slice(3), 'book', esc(o.category || '') + ' · ' + esc(o.client || o.ref || ''), moneyW(o.price) + ' · 定金' + (orderNeedsDeposit(o) ? '未收' : ((o.settled || o.free) ? '已结清' : '已收')) + ' · ' + esc(o.photographer || '主拍未填'), 'data-order="' + esc(o.id) + '"')).join('') || empty('未来 14 天没有拍摄')),
       sc('②', '在制', '准备中', '—', '', empty('没有准备状态字段，先列缺口。')),
       sc('③', '闸门', '拍完才算过', '2 项', 'gate', gapRow('素材交接（卡 → Mac）', '无记录') + gapRow('双备份完成', '无记录')),
       sc('④', '缺口', '这页依赖但没记录', '3', 'gap', gapRow('地点 / 联系人 / 到场时间', '档期表无') + gapRow('主拍 / 机位', '22.8% 空') + gapRow('加时 / 变更', '影响尾款'))
@@ -1133,10 +1186,11 @@
   }
   function pgShootPrep() {
     const lim = addDay(TODAY(), 7);
-    const up = O().filter((x) => x.day && x.day >= TODAY() && x.day <= lim);
+    const up = O().filter((x) => notCancelled(x) && x.day && x.day >= TODAY() && x.day <= lim);
+    const need = up.filter((o) => orderNeedsDeposit(o));
     return stagePage('拍摄 · 准备清单', '每场开拍前，缺什么？', [
       sc('①', '待办', '待准备场次', up.length + ' 场', '', up.map((o) => srow('准备', 'book', esc(md(o.day)) + ' ' + esc(o.category || ''), '地点/联系人/风格参考 未记录', 'data-order="' + esc(o.id) + '"')).join('') || empty('未来 7 天没有拍摄')),
-      sc('②', '沟通清单', '拍前要谈定的 5 件事', up.filter((o) => (o.deposit || 0) > 0).length + ' / ' + up.length + ' 场已收定金', '', '<div class="list-row"><span class="name">① 钱：定金 + 尾款时间 + 改期规则</span><span class="note">' + (up.filter((o) => !(o.deposit > 0)).length ? up.filter((o) => !(o.deposit > 0)).length + ' 场还没收定金' : '全部已收') + '</span></div>' + gapRow('② 地点 / 联系人 / 集合时间', '档期表无字段') + gapRow('③ 流程 / 时间表（几点到、拍多久）', '无字段') + gapRow('④ 服装 / 造型 / 特殊要求', '无字段') + gapRow('⑤ 器材 / 卡 / 电池 / 搭档', '无字段')),
+      sc('②', '沟通清单', '拍前要谈定的 5 件事', (up.length - need.length) + ' / ' + up.length + ' 场已收定金或已结清', '', '<div class="list-row"><span class="name">① 钱：定金 + 尾款时间 + 改期规则</span><span class="note">' + (need.length ? need.length + ' 场还没收定金' : '全部已收 / 已结清') + '</span></div>' + gapRow('② 地点 / 联系人 / 集合时间', '档期表无字段') + gapRow('③ 流程 / 时间表（几点到、拍多久）', '无字段') + gapRow('④ 服装 / 造型 / 特殊要求', '无字段') + gapRow('⑤ 器材 / 卡 / 电池 / 搭档', '无字段')),
       sc('③', '闸门', '开拍前必须过', '1 项', 'gate', gapRow('确认到场时间', '无记录')),
       sc('④', '缺口', '这页依赖但没记录', '1', 'gap', gapRow('准备清单表', '飞书加列或本地模板'))
     ]);
@@ -1144,7 +1198,7 @@
   function pgShootConflict() {
     const lim = addDay(TODAY(), 60);
     const byDay = {};
-    O().filter((x) => x.day && x.day >= TODAY() && x.day <= lim).forEach((o) => { (byDay[o.day] = byDay[o.day] || []).push(o); });
+    O().filter((x) => notCancelled(x) && x.day && x.day >= TODAY() && x.day <= lim).forEach((o) => { (byDay[o.day] = byDay[o.day] || []).push(o); });
     const days = Object.keys(byDay).filter((d) => byDay[d].length > 1).sort();
     return stagePage('拍摄 · 冲突检查', '同一天有没有撞场？', [
       sc('①', '待办', '冲突天数', days.length + ' 天', '', days.map((d) => srow('冲突', 'deliver', esc(md(d)) + ' · ' + byDay[d].length + ' 场', byDay[d].map((o) => esc(o.category || '')).join(' / '), 'data-order="' + esc(byDay[d][0].id) + '"')).join('') || empty('未来 60 天没有同日多场')),
@@ -1180,7 +1234,7 @@
     const col = COLLECT(), c = CORE();
     return stagePage('资金 · 催款', '哪单该收尾款？先打最老的三笔。', [
       sc('①', '待办', '按账龄', col.length + ' 单', '', col.slice(0, 8).map((x) => srow('催', 'cash', esc(md(x.day)) + ' ' + esc(x.category || ''), moneyW(x.amount) + ' · 逾期 ' + x.aged + ' 天', 'data-order="' + esc(x.id) + '"')).join('') || empty('没有待催')) + jumpBar([['应收账龄', 'fund/aging'], ['本月营收', 'fund/income']]),
-      sc('②', '在制', '应收总额', moneyW(c.unsettledAmount), '', '<div class="list-row"><span class="name">未结清</span><span class="note">' + (c.unsettledCount || 0) + ' 单</span></div><div class="list-row"><span class="name">逾期 90+</span><span class="note">' + moneyW(c.overdue90Amount) + ' · ' + (c.overdue90Count || 0) + ' 单</span></div><div class="stg-note">口径：成交价合计，未扣已收定金（待换净额）。</div>'),
+      sc('②', '在制', '应收总额', moneyW(c.unsettledAmount), '', '<div class="list-row"><span class="name">未结清</span><span class="note">' + (c.unsettledCount || 0) + ' 单</span></div><div class="list-row"><span class="name">逾期 90+</span><span class="note">' + moneyW(c.overdue90Amount) + ' · ' + (c.overdue90Count || 0) + ' 单</span></div><div class="stg-note">口径：成交价 − 已收定金（未收部分）；已结清 / 免单 / 退单不计应收。</div>'),
       sc('③', '闸门', '收款要能对上', '1 项', 'gate', gapRow('合同额 = 到账 + 应收', '无付款日期字段，对不上')),
       sc('④', '缺口', '这页依赖但没记录', '2', 'gap', gapRow('付款日期', '「本月到账」算不出') + gapRow('收款方式 / 凭证', '无字段'))
     ]);
@@ -1207,7 +1261,7 @@
     ]);
   }
   function pgAssetsArchive() {
-    const settled = O().filter((x) => x.settled).length;
+    const settled = O().filter((x) => notCancelled(x) && x.settled).length;
     return stagePage('后期 · 归档检查', '哪场没归档？', [
       sc('①', '待办', '归档检查', '未接入', '', empty('还没有归档状态。骨架先立位置：每场拍摄 7 天内应确认「命名 + 备份 + 交付」三件事。') + gapRow('已结清单数', settled + ' 单（不等于已归档）')),
       sc('②', '在制', '命名规范', '—', '', gapRow('命名', '日期_客户_类型_机位') + gapRow('现状', '命名不一致')),
@@ -1249,15 +1303,18 @@
   function viewToday() {
     const c = CORE(), g = GROW(), inq = INQ(), a = ANNUAL();
     const years = inq.years || [];
-    const y26 = (years.find((y) => y.year === '2026') || {}).persons || 0;
-    const y25 = (years.find((y) => y.year === '2025') || {}).persons || 0;
-    const gap = c.gap60 || 0, target = c.target60 || 36, booked = c.booked60 || 0;
+    const yr = inqYears();
+    const y26 = (years.find((y) => y.year === yr.cur) || {}).persons || 0;
+    const y25 = (years.find((y) => y.year === yr.prev) || {}).persons || 0;
+    const target = c.target60 || 36, booked = c.booked60 || 0;
+    const gap = c.gap60 == null ? Math.max(0, target - booked) : c.gap60;
+    const over = c.over60 == null ? Math.max(0, booked - target) : c.over60;
     const weeks = g.weeks || [];
     const collect = COLLECT(), ret = RET(), up = (SNAP.actions && SNAP.actions.upcoming) || [], leads = LEADS();
     const retA = ret.filter(retActive);
     const retPromised = retA.filter((x) => x.due_source === 'promise').length;
     const retKnown = retA.filter((x) => x.progress && x.progress !== '未填').length;
-    const todayShoots = O().filter((x) => x.day === TODAY()).length;
+    const todayShoots = O().filter((x) => notCancelled(x) && x.day === TODAY()).length;
     const rem = (inq.reminder && inq.reminder.stats) || {};
     const remB = rem.b || 0, remC = rem.c || 0, remTotal = rem.total || 0;
     const cd = countdownParts(a.year);
@@ -1276,7 +1333,7 @@
     const q = [
       ...collect.slice(0, 2).map((x) => ({ tag: '资金', cls: 'cash', title: '催：' + md(x.day) + ' 尾款', sub: moneyW(x.amount) + ' · 逾期 ' + x.aged + ' 天 · ' + (x.pay || '未填'), kind: 'order', id: x.id })),
       ...retA.slice(0, 1).map((x) => ({ tag: '后期', cls: 'deliver', title: '派修：' + md(x.day) + ' ' + x.category, sub: retDueText(x) + ' · ' + retLeftText(x) + ' · 主拍 ' + x.photo, kind: 'retouch', id: x.id })),
-      ...up.slice(0, 1).map((x) => ({ tag: '定档', cls: 'book', title: '确认：' + md(x.day) + ' ' + x.category, sub: '+' + x.inDays + ' 天 · ' + moneyW(x.amount) + ' · 定金' + (x.deposit > 0 ? '已收' : '未收'), kind: 'order', id: x.id })),
+      ...up.slice(0, 1).map((x) => ({ tag: '定档', cls: 'book', title: '确认：' + md(x.day) + ' ' + x.category, sub: '+' + x.inDays + ' 天 · ' + moneyW(x.amount) + ' · 定金' + (orderNeedsDeposit(x) ? '未收' : ((x.settled || x.free) ? '已结清' : '已收')), kind: 'order', id: x.id })),
       ...leads.filter((l) => l.type === 'B').slice(0, 1).map((l) => ({ tag: '运营', cls: 'lead', title: '回访：' + l.name, sub: (l.days == null ? '—' : l.days + ' 天前') + ' · 合作 ' + l.count + ' 次', kind: 'lead', id: l.id }))
     ].slice(0, 5);
     return `
@@ -1337,7 +1394,7 @@
 
       <div class="mods" aria-label="今日结论">
         <div class="mod mod-teal" data-view="growth" role="button" tabindex="0"><span class="mod-k">未来 60 天档期</span><span class="mod-v"><b>${booked}</b><i>/ ${target} 场</i></span><span class="mod-s">已排 / 目标</span></div>
-        <div class="mod mod-coral" data-view="growth" role="button" tabindex="0"><span class="mod-k">缺口</span><span class="mod-v"><b>${gap}</b><i>场</i></span><span class="mod-s">日均需 ${perDayBook} 场</span></div>
+        <div class="mod mod-coral" data-view="growth" role="button" tabindex="0"><span class="mod-k">${over > 0 ? '超额' : '缺口'}</span><span class="mod-v"><b>${over > 0 ? over : gap}</b><i>场</i></span><span class="mod-s">${over > 0 ? '已超目标，不需补缺口' : '日均需 ' + perDayBook + ' 场'}</span></div>
         <div class="mod mod-sky" data-view="growth" role="button" tabindex="0"><span class="mod-k">下月档期</span><span class="mod-v"><b>${c.nextMonthCount || 0}</b><i>场</i></span><span class="mod-s">中位提前期 ${leadMid} 天</span></div>
         <div class="mod mod-gold" data-view="cash" role="button" tabindex="0"><span class="mod-k">应收</span><span class="mod-v">${moneyExact(c.unsettledAmount)}</span><span class="mod-s">${c.unsettledCount || 0} 单未结清</span></div>
         <div class="mod mod-coral" data-view="cash" role="button" tabindex="0"><span class="mod-k">逾期 90 天以上</span><span class="mod-v"><b>${c.overdue90Count || 0}</b><i>单</i></span><span class="mod-s">${moneyW(c.overdue90Amount)} · 占应收 ${pct(c.overdue90Amount, c.unsettledAmount)}%</span></div>
@@ -1351,7 +1408,7 @@
         <div class="card row-card span-6" data-view="growth" role="button" tabindex="0"><div class="card-head"><span class="card-title">渠道活跃</span><span class="card-meta">${g.channelsTotal || 0} 家</span></div><div class="channel-wrap">${ring(g.activeChannels90 || 0, g.channelsTotal || 1)}<div class="ch-list">${(g.topChannels || []).slice(0, 3).map((x) => `<div class="ch-row"><span class="ch-name"><b>${esc(x.name)}</b> · ${x.n} 场</span><span class="ch-amt">${moneyW(x.amount)}</span><span class="ch-track"><span class="ch-fill" style="width:${Math.min(100, (x.amount / Math.max(1, (g.topChannels[0] || {}).amount)) * 100)}%"></span></span></div>`).join('')}</div></div><div class="ch-note">今年新合作 <b class="teal">${g.newChannelsYear || 0}</b> 家 · 沉默 B 端 <b>${g.silentCount || 0}</b> 位</div></div>
 
         <div class="card row-card span-5"><div class="card-head"><span class="card-title">今天该做的 5 件事</span><span class="card-meta">按「钱 → 交付 → 档期」排序</span></div><div class="queue">${q.map((x) => `<button class="q-row" data-${x.kind}="${x.id}"><span class="q-tag ${x.cls}">${x.tag}</span><span style="min-width:0"><span class="q-title">${esc(x.title)}</span><span class="q-sub">${esc(x.sub)}</span></span><span class="q-go">›</span></button>`).join('') || empty('今天没有待办')}</div><div class="queue-foot"><span>全部队列</span><b>${COLLECT().length} 单该催 · ${up.length} 场待确认</b><span style="margin-left:auto">⌘K 搜人</span></div></div>
-        <div class="card row-card span-4" data-view="growth" role="button" tabindex="0"><div class="card-head"><span class="card-title">联系人数 · 2026 vs 2025</span><span class="card-meta">今年 ${y26} · 去年 ${y25}</span></div><div class="chart">${inquiryChart()}</div><div class="legend"><span><i class="solid"></i>2026</span><span><i class="dash"></i>2025</span><span style="margin-left:auto" class="${y26 < y25 ? 'coral' : 'teal'}">${y25 ? (y26 >= y25 ? '+' : '') + Math.round((y26 - y25) / y25 * 100) + '% YoY' : ''}</span></div></div>
+        <div class="card row-card span-4" data-view="growth" role="button" tabindex="0"><div class="card-head"><span class="card-title">联系人数 · ${yr.cur} vs ${yr.prev}</span><span class="card-meta">今年 ${y26} · 去年 ${y25}</span></div><div class="chart">${inquiryChart()}</div><div class="legend"><span><i class="solid"></i>${yr.cur}</span><span><i class="dash"></i>${yr.prev}</span><span style="margin-left:auto" class="${y26 < y25 ? 'coral' : 'teal'}">${y25 ? (y26 >= y25 ? '+' : '') + Math.round((y26 - y25) / y25 * 100) + '% YoY' : ''}</span></div></div>
         <div class="card row-card span-3" data-view="delivery" role="button" tabindex="0"><div class="card-head"><span class="card-title">交付管道</span><span class="card-meta">${retA.length} 条在管</span></div><div class="deliver-top"><b>${(SNAP.actions && SNAP.actions.retouchTotal) || 0}</b><span>单已过交付日</span></div><div class="deliver-line">${['拍摄', '初修', '选片', '精修', '交付'].map((s, i) => `<div class="deliver-step ${i === 0 ? 'on' : ''}"><i></i>${s}</div>`).join('')}</div><div class="muted" style="font-size:calc(10.5px * var(--fs,1))">在管 婚礼 ${retA.filter((x) => x.category === '婚礼').length} · 活动 ${retA.filter((x) => x.category === '活动').length} · 其他 ${retA.filter((x) => x.category !== '婚礼' && x.category !== '活动').length}</div><div class="warnbox"><b>交付日</b>：约定 ${retPromised}/${retA.length}，其余按品类推算；进度填了 ${retKnown} 条。</div></div>
       </div>
       <div class="footnote"><span>口径：飞书 Base· ${(SNAP.tables && SNAP.tables.orders) || 0} 单 · 客资表 ${(INQ().total) || 0} 人 · 快照 <b>${esc(SNAP.builtAt || '')}</b>${SNAP.stale ? ' · <b class="coral">缓存</b>' : ''}</span><span class="spacer"></span><span>${esc(SNAP.source || 'feishu')} · 写回白名单已启用</span></div>`;
@@ -1384,9 +1441,13 @@
     const total = rows.length;
     const page = Math.min(PAGE.growth, Math.max(1, Math.ceil(total / PSIZE.growth)));
     rows = rows.slice((page - 1) * PSIZE.growth, page * PSIZE.growth);
+    const yr = inqYears();
+    const target60 = c.target60 || 36, booked60 = c.booked60 || 0;
+    const gap60 = c.gap60 == null ? Math.max(0, target60 - booked60) : c.gap60;
+    const over60 = c.over60 == null ? Math.max(0, booked60 - target60) : c.over60;
     return `<div class="view-head"><h1>增长</h1><p>下个月有没有活 · 渠道是伙伴，不是背指标的下属</p><span class="spacer"></span><button class="btn" data-copy-prompt="growth">复制走动话术</button></div>
       <div class="stat-grid">
-        ${statBox('未来 60 天', `${c.booked60 || 0} / ${c.target60 || 36}`, `缺 ${c.gap60 || 0} 场`, 'teal')}
+        ${statBox('未来 60 天', `${booked60} / ${target60}`, over60 > 0 ? `超额 ${over60} 场` : `缺 ${gap60} 场`, 'teal')}
         ${statBox('本周', `${(g.weeks[0] || {}).booked || 0} / ${g.weekTarget || 4.2}`, '目标 4.2 场/周', 'gold')}
         ${statBox('今年新合作', `${g.newChannelsYear || 0} 家`, '近 90 天活跃 ' + (g.activeChannels90 || 0) + ' 家', 'sky')}
         ${statBox('沉默 B 端', `${g.silentCount || 0} 位`, `历史 ${g.silentOrders || 0} 单 / ${moneyW(g.silentAmount || 0)}`, 'coral')}
@@ -1406,7 +1467,7 @@
         <div class="card"><div class="card-head"><span class="card-title">久没走动</span><span class="card-meta">${g.silentCount || 0} 位</span></div><div class="list">${(g.silent || []).map((x) => `<div class="list-row"><span class="name">${esc(x.name)}</span><span class="note">${x.silentDays} 天 · ${x.n} 场</span><button class="act" data-copy-prompt="silent:${esc(x.name)}">话术</button></div>`).join('') || empty('没有沉默 B 端')}</div></div>
       </div>
       <div class="two-col" style="margin-top:12px">
-        <div class="card"><div class="card-head"><span class="card-title">联系人数 · 2026 vs 2025</span><span class="card-meta">${((INQ().years || []).find((y) => y.year === '2026') || {}).persons || 0} / ${((INQ().years || []).find((y) => y.year === '2025') || {}).persons || 0}</span></div><div class="chart" style="height:180px">${inquiryChart()}</div></div>
+        <div class="card"><div class="card-head"><span class="card-title">联系人数 · ${yr.cur} vs ${yr.prev}</span><span class="card-meta">${((INQ().years || []).find((y) => y.year === yr.cur) || {}).persons || 0} / ${((INQ().years || []).find((y) => y.year === yr.prev) || {}).persons || 0}</span></div><div class="chart" style="height:180px">${inquiryChart()}</div></div>
         <div class="card"><div class="card-head"><span class="card-title">内容带单</span><span class="card-meta">${g.contentOrders || 0} 单</span></div><div class="d-big" style="color:var(--gold)">${g.contentOrders || 0}</div><div class="d-note">内容归因目前只有 ${g.contentOrders || 0} 单。来源字段、笔记链接、曝光数据都还没结构化——先补埋点，再谈内容 ROI。</div><div class="warnbox" style="margin-top:8px"><b>缺口</b>：平台曝光 / 笔记咨询 / 到店转化，三项都没有数。</div></div>
       </div>`;
   }
@@ -1453,7 +1514,7 @@
     return `<div class="view-head"><h1>订单</h1><p>这单到哪了 · ${all.length} 单可查</p><span class="spacer"></span><button class="btn" data-export="orders">导出 CSV</button></div>
       <div class="stat-grid">${statBox('累计订单', all.length, `今年 ${c.yearCount || 0} 单`, 'sky')}${statBox('今年营收', moneyW(c.yearRevenue), `${c.yearCount || 0} 单`, 'teal')}${statBox('本月', `${c.monthCount || 0} 单`, moneyW(c.monthRevenue), 'gold')}${statBox('客单价', moneyW(c.avgTicket), '全量均值', 'coral')}</div>
       <div class="card" style="margin-top:12px"><div class="card-head"><span class="card-title">订单台账</span><span class="card-meta">${total} 条</span></div><div class="toolbar"><input id="ordersQ" placeholder="搜客户 / 日期 / 渠道 / 单号" value="${esc(FILTER.ordersQ)}"><button class="btn" data-apply="ordersQ">搜索</button><select id="ordersCat"><option value="all">全部类别</option>${cats.map((x) => `<option value="${esc(x)}" ${FILTER.ordersCat === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select><span class="faint" style="font-size:calc(10px * var(--fs,1))">点行看详情 / 收款 / 写回</span></div>
-      <div class="table-wrap"><table class="psh"><thead><tr><th>档期</th><th>类别</th><th>客户 / 推荐</th><th>金额</th><th>付款</th><th>流程</th><th>主拍</th><th>推荐</th></tr></thead><tbody>${rows.map((x) => `<tr data-order="${esc(x.id)}"><td>${esc(x.day || '—')}</td><td>${esc(x.category || '—')}</td><td class="strong">${esc(x.client || x.ref || '—')}</td><td class="num">${moneyExact(x.price)}</td><td><span class="badge ${x.settled ? 'teal' : 'coral'}">${esc(x.pay || '未填')}</span></td><td>${esc(x.flow && x.flow !== '流程' ? x.flow : '—')}</td><td>${esc(x.photographer || '—')}</td><td>${esc(x.ref || '—')}</td></tr>`).join('') || '<tr><td colspan="8">' + empty('没有匹配的订单') + '</td></tr>'}</tbody></table></div>${pager('orders', total, PSIZE.orders)}</div>`;
+      <div class="table-wrap"><table class="psh"><thead><tr><th>档期</th><th>类别</th><th>客户 / 推荐</th><th>金额</th><th>付款</th><th>流程</th><th>主拍</th><th>推荐</th></tr></thead><tbody>${rows.map((x) => `<tr data-order="${esc(x.id)}"><td>${esc(x.day || '—')}</td><td>${esc(x.category || '—')}</td><td class="strong">${esc(x.client || x.ref || '—')}</td><td class="num">${moneyExact(x.price)}</td><td><span class="badge ${x.settled && !x.cancelled ? 'teal' : 'coral'}">${esc(x.pay || '未填')}</span>${x.cancelled ? ' <span class="badge coral" title="退单保留历史，不计营收 / 应收 / 档期">退单</span>' : ''}</td><td>${esc(x.flow && x.flow !== '流程' ? x.flow : '—')}</td><td>${esc(x.photographer || '—')}</td><td>${esc(x.ref || '—')}</td></tr>`).join('') || '<tr><td colspan="8">' + empty('没有匹配的订单') + '</td></tr>'}</tbody></table></div>${pager('orders', total, PSIZE.orders)}</div>`;
   }
 
   /* ------------------------------------------------ 视图：现金 */
@@ -1474,8 +1535,8 @@
     const markedToday = all.filter((x) => String(x.payNote || '').includes(todayMD)).length;
     return `<div class="view-head"><h1>现金</h1><p>谁欠我钱 · 先打 3 个电话，再谈增长</p><span class="spacer"></span><small style="color:var(--green);font-weight:clamp(300,calc(600 + var(--fw-shift,0)),800)">今天已记 ${markedToday} 单</small><button class="btn" data-copy-prompt="cash">复制催收清单</button></div>
       <div class="stat-grid">${statBox('应收', moneyW(c.unsettledAmount), `${c.unsettledCount || 0} 单`, 'gold')}${statBox('超 90 天', moneyW(c.overdue90Amount), `${c.overdue90Count || 0} 单 · ${pct(c.overdue90Amount, c.unsettledAmount)}%`, 'coral')}${statBox('该催', `${all.length} 单`, moneyW(all.reduce((s, x) => s + (x.amount || 0), 0)), 'teal')}${statBox('客单价', moneyW(c.avgTicket), '全量均值', 'sky')}</div>
-      <div class="two-col" style="margin-top:12px"><div class="card"><div class="card-head"><span class="card-title">应收账龄</span><span class="card-meta">${c.unsettledCount || 0} 单</span></div><div class="aging">${agingRows(SNAP.aging || [])}</div><div class="aging-note"><span>90 天以上</span><b>${moneyW(c.overdue90Amount)} · ${pct(c.overdue90Amount, c.unsettledAmount)}%</b></div></div><div class="card"><div class="card-head"><span class="card-title">未来 8 周回款</span><span class="card-meta">按档期日估算</span></div><div class="chart" style="height:150px">${cashBars(weeks)}</div><div class="legend"><span><i class="solid"></i>未来档期金额</span><span style="margin-left:auto">按未收部分</span></div></div></div>
-      <div class="card" style="margin-top:12px"><div class="card-head"><span class="card-title">催收队列</span><span class="card-meta">${total} 单</span></div><div class="toolbar"><div class="seg">${[['all', '全部'], ['90', '90+'], ['30', '30–90']].map(([k, v]) => `<button class="${FILTER.cashMode === k ? 'active' : ''}" data-filter="cashMode:${k}">${v}</button>`).join('')}</div><input id="cashQ" placeholder="搜客户 / 日期 / 类别" value="${esc(FILTER.cashQ)}"><button class="btn" data-apply="cashQ">搜索</button></div><div class="table-wrap"><table class="psh"><thead><tr><th>档期</th><th>逾期</th><th>金额</th><th>类别</th><th>付款</th><th>备注</th><th></th></tr></thead><tbody>${rows.map((x) => `<tr data-order="${esc(x.id)}"><td>${esc(x.day || '—')}</td><td class="num ${x.aged > 90 ? 'coral' : ''}">${x.aged} 天</td><td class="num">${moneyW(x.amount)}</td><td>${esc(x.category || '—')}</td><td><span class="badge coral">${esc(x.pay || '未填')}</span></td><td>${esc(x.payNote || '—')}</td><td><button class="btn" data-mark-call="${esc(x.id)}">标记已催</button></td></tr>`).join('') || '<tr><td colspan="7">' + empty('没有匹配的欠款') + '</td></tr>'}</tbody></table></div>${pager('cash', total, PSIZE.cash)}</div>`;
+      <div class="two-col" style="margin-top:12px"><div class="card"><div class="card-head"><span class="card-title">应收账龄</span><span class="card-meta">${c.unsettledCount || 0} 单</span></div><div class="aging">${agingRows(SNAP.aging || [])}</div><div class="aging-note"><span>口径：成交价 − 已收定金；90 天以上含第 90 天 · 无档期日单列</span><b>${moneyW(c.overdue90Amount)} · ${pct(c.overdue90Amount, c.unsettledAmount)}%</b></div></div><div class="card"><div class="card-head"><span class="card-title">未来 8 周回款</span><span class="card-meta">按档期日估算</span></div><div class="chart" style="height:150px">${cashBars(weeks)}</div><div class="legend"><span><i class="solid"></i>未来档期未收部分</span><span style="margin-left:auto">按未收部分</span></div></div></div>
+      <div class="card" style="margin-top:12px"><div class="card-head"><span class="card-title">催收队列</span><span class="card-meta">${total} 单</span></div><div class="toolbar"><div class="seg">${[['all', '全部'], ['90', '90+'], ['30', '30–90']].map(([k, v]) => `<button class="${FILTER.cashMode === k ? 'active' : ''}" data-filter="cashMode:${k}">${v}</button>`).join('')}</div><input id="cashQ" placeholder="搜客户 / 日期 / 类别" value="${esc(FILTER.cashQ)}"><button class="btn" data-apply="cashQ">搜索</button></div><div class="table-wrap"><table class="psh"><thead><tr><th>档期</th><th>逾期</th><th>未收</th><th>成交价</th><th>类别</th><th>付款</th><th>备注</th><th></th></tr></thead><tbody>${rows.map((x) => `<tr data-order="${esc(x.id)}"><td>${esc(x.day || '—')}</td><td class="num ${x.aged >= 90 ? 'coral' : ''}">${x.aged} 天</td><td class="num">${moneyW(x.amount)}</td><td class="num">${moneyW(x.price == null ? x.amount : x.price)}</td><td>${esc(x.category || '—')}</td><td><span class="badge coral">${esc(x.pay || '未填')}</span></td><td>${esc(x.payNote || '—')}</td><td><button class="btn" data-mark-call="${esc(x.id)}">标记已催</button></td></tr>`).join('') || '<tr><td colspan="8">' + empty('没有匹配的欠款') + '</td></tr>'}</tbody></table></div>${pager('cash', total, PSIZE.cash)}</div>`;
   }
 
   function cashWeeks() {
@@ -1485,8 +1546,9 @@
       const start = new Date(t + 'T00:00:00'); start.setDate(start.getDate() + i * 7);
       const end = new Date(start); end.setDate(end.getDate() + 6);
       const s = localDay(start), e = localDay(end);
-      const rows = O().filter((x) => x.day && x.day >= s && x.day <= e && x.day >= t);
-      out.push({ label: (start.getMonth() + 1) + '/' + start.getDate(), amount: rows.reduce((a, b) => a + Math.max(0, (b.price || 0) - (b.deposit || 0)), 0), n: rows.length });
+      const rows = O().filter((x) => notCancelled(x) && x.day && x.day >= s && x.day <= e && x.day >= t);
+      // 只画未收部分：已付全款 / 免单 / 退单余额 0，不再显示未来回款（issue #1-03）。
+      out.push({ label: (start.getMonth() + 1) + '/' + start.getDate(), amount: rows.reduce((a, b) => a + orderBalance(b), 0), n: rows.length });
     }
     return out;
   }
@@ -1534,7 +1596,8 @@
     const trend = (SNAP.trend || []).slice(-12);
     const max = Math.max(1, ...trend.map((t) => t.price));
     const months = (SNAP.inquiry.months || []).slice(-12);
-    return `<div class="two-col"><div class="card"><div class="card-head"><span class="card-title">近 12 个月营收</span><span class="card-meta">按档期日</span></div><div class="chart" style="height:190px">${trend.map((t, i) => { const h = Math.max(2, t.price / max * 150); return `<div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px"><span style="font:9px var(--mono);color:var(--text-3)">${t.price ? moneyW(t.price) : ''}</span><div style="width:70%;height:${h}px;background:var(--teal);opacity:.65;border-radius:2px"></div><span style="font:8px var(--mono);color:var(--text-3)">${t.label.slice(2)}</span></div>`; }).join('')}</div></div><div class="card"><div class="card-head"><span class="card-title">月度汇总</span><span class="card-meta">导出可用</span></div><div class="table-wrap" style="max-height:210px"><table class="psh"><thead><tr><th>月份</th><th>单量</th><th>营收</th></tr></thead><tbody>${trend.map((t) => `<tr><td>${t.label}</td><td class="num">${t.count}</td><td class="num">${moneyW(t.price)}</td></tr>`).join('')}</tbody></table></div></div></div><div class="card" style="margin-top:12px"><div class="card-head"><span class="card-title">经营结论</span><span class="card-meta">只读</span></div><div class="list"><div class="list-row"><span class="name">今年营收</span><span class="note">${moneyW(CORE().yearRevenue)} · ${CORE().yearCount} 单</span></div><div class="list-row"><span class="name">应收 / 超 90 天</span><span class="note">${moneyW(CORE().unsettledAmount)} / ${moneyW(CORE().overdue90Amount)}</span></div><div class="list-row"><span class="name">联系同比</span><span class="note">${((INQ().years || []).find((y) => y.year === '2026') || {}).persons || 0} vs ${((INQ().years || []).find((y) => y.year === '2025') || {}).persons || 0}</span></div><div class="list-row"><span class="name">交付超期</span><span class="note">${(SNAP.actions && SNAP.actions.retouchTotal) || 0} 单</span></div></div><div class="d-actions"><button class="btn" data-export="orders">导出订单 CSV</button><button class="btn" data-export="channels">导出渠道 CSV</button></div></div>`;
+    const yr = inqYears();
+    return `<div class="two-col"><div class="card"><div class="card-head"><span class="card-title">近 12 个月营收</span><span class="card-meta">按档期日</span></div><div class="chart" style="height:190px">${trend.map((t, i) => { const h = Math.max(2, t.price / max * 150); return `<div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px"><span style="font:9px var(--mono);color:var(--text-3)">${t.price ? moneyW(t.price) : ''}</span><div style="width:70%;height:${h}px;background:var(--teal);opacity:.65;border-radius:2px"></div><span style="font:8px var(--mono);color:var(--text-3)">${t.label.slice(2)}</span></div>`; }).join('')}</div></div><div class="card"><div class="card-head"><span class="card-title">月度汇总</span><span class="card-meta">导出可用</span></div><div class="table-wrap" style="max-height:210px"><table class="psh"><thead><tr><th>月份</th><th>单量</th><th>营收</th></tr></thead><tbody>${trend.map((t) => `<tr><td>${t.label}</td><td class="num">${t.count}</td><td class="num">${moneyW(t.price)}</td></tr>`).join('')}</tbody></table></div></div></div><div class="card" style="margin-top:12px"><div class="card-head"><span class="card-title">经营结论</span><span class="card-meta">只读</span></div><div class="list"><div class="list-row"><span class="name">今年营收</span><span class="note">${moneyW(CORE().yearRevenue)} · ${CORE().yearCount} 单</span></div><div class="list-row"><span class="name">应收 / 超 90 天</span><span class="note">${moneyW(CORE().unsettledAmount)} / ${moneyW(CORE().overdue90Amount)}</span></div><div class="list-row"><span class="name">联系同比</span><span class="note">${((INQ().years || []).find((y) => y.year === yr.cur) || {}).persons || 0} vs ${((INQ().years || []).find((y) => y.year === yr.prev) || {}).persons || 0}</span></div><div class="list-row"><span class="name">交付超期</span><span class="note">${(SNAP.actions && SNAP.actions.retouchTotal) || 0} 单</span></div></div><div class="d-actions"><button class="btn" data-export="orders">导出订单 CSV</button><button class="btn" data-export="channels">导出渠道 CSV</button></div></div>`;
   }
 
   /* [settings v1.0.0] 设置页：数据源 / 数据健康 / 版本（一行入口 → 子页）。 */
@@ -1934,7 +1997,8 @@
   function openWrite(opts) {
     unmax($('#modalWrap .modal'));
     PENDING = opts;
-    const rows = Object.keys(opts.fields).map((k) => `<div class="write-field"><div class="wf-label">${esc(k)}</div><div class="wf-values"><span class="old">${esc(String(opts.expect[k] == null || opts.expect[k] === '' ? '空' : opts.expect[k]))}</span> → <span class="new">${esc(String(opts.fields[k]))}</span></div></div>`).join('');
+    const showVal = (v) => (v == null || v === '' ? '空' : String(v));
+    const rows = Object.keys(opts.fields).map((k) => `<div class="write-field"><div class="wf-label">${esc(k)}</div><div class="wf-values"><span class="old">${esc(showVal(opts.expect[k]))}</span> → <span class="new">${esc(showVal(opts.fields[k]))}</span></div></div>`).join('');
     $('#modalKicker').textContent = 'WRITE · ' + (opts.kicker || '');
     $('#modalTitle').textContent = opts.title || '确认写回';
     $('#modalBody').innerHTML = `<div class="d-note">${esc(opts.hint || '确认后写回飞书；写前读值，写后读回，记审计。')}</div><div class="write-diff">${rows}</div><div class="d-actions"><button class="btn primary" id="modalConfirm">确认写回</button><button class="btn" id="modalCancel">取消</button></div><div class="d-note" id="modalStatus"></div>`;
@@ -1979,7 +2043,7 @@
     if (!r) return toast('找不到修图');
     const progress = ($('#retouchProgress') || {}).value || '';
     const note = ($('#retouchNote') || {}).value || '';
-    const due = ($('#retouchDue') || {}).value || '';
+    const due = String(($('#retouchDue') || {}).value || '').trim();
     const oldProgress = r.progress === '未填' ? '' : r.progress;
     const oldDue = r.due_source === 'promise' ? String(r.due_raw || r.due || '').slice(0, 10) : '';
     const fields = {}, expect = {};
@@ -1987,9 +2051,10 @@
       fields['💯修图进度'] = progress; expect['💯修图进度'] = oldProgress;
     }
     if (note !== (r.note || '')) { fields['备注'] = note; expect['备注'] = r.note || ''; }
-    if (due && due !== oldDue) {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(due)) return toast('交付日期要 YYYY-MM-DD');
-      fields['📅约定交付日'] = due; expect['📅约定交付日'] = oldDue;
+    if (due !== oldDue) {
+      // 区分「没改」和「主动清空」：清空发 null，让飞书列恢复空值、按品类推算（issue #1-06）。
+      if (due && !/^\d{4}-\d{2}-\d{2}$/.test(due)) return toast('交付日期要 YYYY-MM-DD');
+      fields['📅约定交付日'] = due || null; expect['📅约定交付日'] = oldDue;
     }
     if (!Object.keys(fields).length) return toast('没有改动');
     openWrite({ table: 'retouch', recordId: r.recordId, kicker: '修图', title: '保存修图', fields, expect, hint: '写回修图进度 / 备注 / 约定交付日；不改拍摄日、金额。' });
@@ -2079,7 +2144,8 @@
     if (!SNAP) return;
     const age = SNAP.builtAt ? Math.max(0, Math.round((Date.now() - new Date(SNAP.builtAt).getTime()) / 60000)) : null;
     const dot = age == null ? 'var(--coral)' : age <= 30 ? 'var(--green)' : age <= 120 ? 'var(--gold)' : 'var(--coral)';
-    $('#sync').innerHTML = '<i class="pulse" style="background:' + dot + ';box-shadow:0 0 0 3px color-mix(in srgb, ' + dot + ' 18%, transparent)"></i><span>飞书 · ' + esc((SNAP.builtAt || '').slice(11, 16)) + ' · ' + (SNAP.stale ? '缓存' : '可写') + (age == null ? '' : ' · ' + age + ' 分钟前') + '</span>';
+    const stampText = SNAP.stale ? stampFull(SNAP.builtAt) : esc((SNAP.builtAt || '').slice(11, 16));
+    $('#sync').innerHTML = '<i class="pulse" style="background:' + dot + ';box-shadow:0 0 0 3px color-mix(in srgb, ' + dot + ' 18%, transparent)"></i><span>飞书 · ' + stampText + ' · ' + (SNAP.stale ? '缓存' : '可写') + (age == null ? '' : ' · ' + age + ' 分钟前') + '</span>';
     renderSide();
     const crumb = $('#crumb');
     if (crumb) crumb.innerHTML = crumbHtml();
@@ -2360,11 +2426,17 @@
     }
     toast('正在拉飞书…');
     try {
-      SNAP = await api('refresh');
+      const fresh = await api('refresh');
+      if (fresh && fresh.stale) throw new Error(fresh.staleReason || '拉取失败，返回了旧快照');
+      SNAP = fresh;
       MANUAL = await api('state').catch(() => MANUAL);
-      toast('飞书已刷新');
+      toast('飞书已刷新 · ' + stampFull(SNAP && SNAP.builtAt));
       render();
-    } catch (e) { toast('刷新失败：' + e.message); }
+    } catch (e) {
+      if (SNAP) SNAP = { ...SNAP, stale: true, staleReason: (e && e.message) || String(e) };
+      try { render(); } catch (err) { /* 旧快照不可渲染时不覆盖当前页 */ }
+      toast('刷新失败：' + ((e && e.message) || e) + ' · 仍显示旧快照 ' + stampFull(SNAP && SNAP.builtAt));
+    }
     finally { if (btn) { btn.disabled = false; btn.classList.remove('spin'); } }
   }
 
@@ -2405,9 +2477,10 @@
     for (let i = 0; i < n; i++) {
       const start = addDay(TODAY(), offset + i * 7);
       const end = addDay(start, 6);
-      const rows = O().filter((o) => o.day && o.day >= start && o.day <= end);
+      const rows = O().filter((o) => notCancelled(o) && o.day && o.day >= start && o.day <= end);
       const d = new Date(start + 'T00:00:00');
-      out.push({ label: (d.getMonth() + 1) + '/' + d.getDate(), days: rows.length, amount: rows.reduce((a, b) => a + (Number(b.price) || 0), 0) });
+      // 金额按未收部分（成交价 − 已收定金）算：已结清 / 免单 / 退单为 0（issue #1-01/02/03）。
+      out.push({ label: (d.getMonth() + 1) + '/' + d.getDate(), days: rows.length, amount: rows.reduce((a, b) => a + orderBalance(b), 0) });
     }
     return out;
   }
@@ -2432,7 +2505,7 @@
     const rem = (inq.reminder || {}), rs = rem.stats || {};
     const bList = (rem.b || []).slice();
     const cList = (rem.c || []).slice();
-    const orders = O(), ret = RET(), collect = COLLECT();
+    const orders = O().filter(notCancelled), ret = RET(), collect = COLLECT();
     const today = TODAY();
     const months = deckMonths(8);
     const labels = months.map((m) => m.label);
@@ -2508,15 +2581,16 @@
     const booked60 = c.booked60 == null ? bookRows.length : c.booked60;
     const target60 = c.target60 || 36;
     const gap60 = c.gap60 == null ? Math.max(0, target60 - booked60) : c.gap60;
-    const depositMiss = bookRows.filter((o) => /未|问题/.test(String(o.pay || ''))).length;
+    const over60 = c.over60 == null ? Math.max(0, booked60 - target60) : c.over60;
+    const depositMiss = bookRows.filter((o) => orderNeedsDeposit(o)).length;
     const weeksBook = deckWeeks(0, 8);
     const booking = {
       idx: '03', name: '定档', en: 'BOOKING', tone: 'amber', sev: depositMiss ? 'danger' : 'warn',
       pill: '未来 60 天 ' + booked60 + ' 场',
-      sub: plainSub('目标 ' + target60 + ' 场 · 缺 ' + gap60 + ' 场'),
+      sub: plainSub('目标 ' + target60 + ' 场 · ' + (over60 > 0 ? '超额 ' + over60 + ' 场' : '缺 ' + gap60 + ' 场')),
       kpis: [
         [String(booked60), '场', '未来 60 天', '目标 ' + target60],
-        [String(gap60), '场', '缺口', '日均需 ' + (target60 / 60).toFixed(1) + ' 场'],
+        [String(over60 > 0 ? over60 : gap60), '场', over60 > 0 ? '超额' : '缺口', over60 > 0 ? '已超目标，不需补缺口' : '日均需 ' + (target60 / 60).toFixed(1) + ' 场'],
         [String(depositMiss), '场', '未收定金', '排了档没收钱 = 跳单风险'],
       ],
       cols: ['日期', '类别', '金额', '状态'],
@@ -2525,14 +2599,16 @@
       src: '飞书 · 档期表',
       alerts: [
         [depositMiss ? 'bad' : 'good', '未来 60 天 ' + bookRows.length + ' 场中 ' + depositMiss + ' 场未收定金', '已排日期但没付定金，存在跳单风险。', '去催款'],
-        [gap60 ? 'warn' : 'good', '未来 60 天还缺 ' + gap60 + ' 场', '目标 ' + target60 + ' 场，已排 ' + booked60 + ' 场。', '看档期'],
+        over60 > 0
+          ? ['good', '未来 60 天已超额 ' + over60 + ' 场', '目标 ' + target60 + ' 场，已排 ' + booked60 + ' 场；不再触发缺口预警。', '看档期']
+          : [gap60 ? 'warn' : 'good', '未来 60 天还缺 ' + gap60 + ' 场', '目标 ' + target60 + ' 场，已排 ' + booked60 + ' 场。', '看档期'],
         ['warn', '本周已排 ' + (((g.weeks || [])[0] || {}).booked || 0) + ' / ' + (g.weekTarget || 4.2) + ' 场', '按周目标看，不是按天。', '看明细'],
       ],
     };
 
     /* 04 拍摄 */
     const shoot14 = orders.filter((o) => o.day && o.day >= today && o.day <= addDay(today, 14)).sort((x, y) => (x.day < y.day ? -1 : 1));
-    const shootMiss = shoot14.filter((o) => /未|问题/.test(String(o.pay || ''))).length;
+    const shootMiss = shoot14.filter((o) => orderNeedsDeposit(o)).length;
     const byDay = {};
     shoot14.forEach((o) => { (byDay[o.day] = byDay[o.day] || []).push(o); });
     const clash = Object.keys(byDay).filter((d) => byDay[d].length > 1).length;
@@ -2601,7 +2677,7 @@
       ],
       cols: ['客户', '金额', '账龄', '状态'],
       rows: collectSorted.slice(0, 8).map((x) => [esc(x.client || x.category || '—'), esc(moneyW(x.amount)), (x.aged == null ? '—' : x.aged + ' 天'), deckRowStatus(x.pay || '未填')]),
-      chart: cashW, chartLabels: deckWeeks(0, 8).map((w) => w.label), unit: '万', chartLabel: '未来 8 周回款（按档期金额估算）',
+      chart: cashW, chartLabels: deckWeeks(0, 8).map((w) => w.label), unit: '万', chartLabel: '未来 8 周回款（按未收部分估算）',
       src: '飞书 · 店长报告 / 应收明细',
       alerts: [
         ['bad', (c.overdue90Count || 0) + ' 单逾期 90+，合计 ' + moneyW(c.overdue90Amount), '占应收 ' + pct(c.overdue90Amount, c.unsettledAmount) + '%，现金流第一优先级。', '看名单'],
@@ -2611,7 +2687,7 @@
     };
 
     /* 07 沟通（不是节点：挂在「定档」与「拍摄」上的动作浮标） */
-    const upMiss = up.filter((x) => /未|问题/.test(String(x.pay || ''))).length;
+    const upMiss = up.filter((x) => orderNeedsDeposit(x)).length;
     const connect = {
       idx: 'C', name: '沟通', en: 'OUTREACH', tone: 'cyan', sev: upMiss ? 'warn' : 'ok',
       pill: '15 天内 ' + up.length + ' 场',
@@ -2622,7 +2698,7 @@
         [String(upMiss), '场', '未收定金', '先确认付款再谈流程'],
       ],
       cols: ['日期', '类别', '这一场该沟通什么', '状态'],
-      rows: up.slice(0, 8).map((x) => [esc(String(x.day || '').slice(5)), esc(x.category || '—'), ((x.deposit || 0) > 0 ? '拍前 7 天：地点 / 流程 / 服装 / 集合时间' : '先收定金，再排流程'), deckRowStatus(x.pay || '未填')]),
+      rows: up.slice(0, 8).map((x) => [esc(String(x.day || '').slice(5)), esc(x.category || '—'), (orderNeedsDeposit(x) ? '先收定金，再排流程' : '拍前 7 天：地点 / 流程 / 服装 / 集合时间'), deckRowStatus(x.pay || '未填')]),
       chart: deckWeeks(0, 8).map((w) => w.days), chartLabels: deckWeeks(0, 8).map((w) => w.label), unit: '场', chartLabel: '未来 8 周拍摄场次（沟通节奏）',
       src: '飞书 · 档期表（未来 15 天）',
       alerts: [
@@ -2687,7 +2763,8 @@
     const S = state().SNAP || {};
     const SC = S.core || {}, SA = S.annual || {};
     const SInq = S.inquiry || {};
-    const y26Now = ((SInq.years || []).find((y) => y.year === '2026') || {}).persons || 0;
+    const curYear = String((S.today || '').slice(0, 4) || new Date().getFullYear());
+    const y26Now = ((SInq.years || []).find((y) => y.year === curYear) || {}).persons || 0;
     const retNow = S.retouchAll || [];
     const dedupe = (label, needle, n) => {
       const re = new RegExp(String(needle).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g');
@@ -3024,10 +3101,13 @@
     const debtExpect = (function () {
       const t0 = snap.today; const agg = {};
       (snap.orders || []).forEach((x) => {
-        if (!x.day || x.day >= t0 || x.free) return;
-        if (x.pay === '已付余款' || x.pay === '已付全款') return;
+        if (x.cancelled || !x.day || x.day >= t0 || x.free) return;
+        // 与口径一致：未收部分（成交价 − 已收定金）；旧快照无 balance 时按同规则兜底
+        const bal = x.balance != null ? Math.max(0, Number(x.balance) || 0)
+          : (x.settled ? 0 : Math.max(0, (Number(x.price) || 0) - (Number(x.deposit) || 0)));
+        if (!(bal > 0)) return;
         const k = String(x.ref || '').trim(); if (!k) return;
-        agg[k] = (agg[k] || 0) + (x.price || 0);
+        agg[k] = (agg[k] || 0) + bal;
       });
       return Object.keys(agg).map((k) => agg[k]).sort((a, b) => b - a).slice(0, 5).reduce((s2, v) => s2 + v, 0);
     })();

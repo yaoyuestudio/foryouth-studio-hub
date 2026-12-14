@@ -155,6 +155,10 @@ def mask_phones(snap, store_path):
 
 SETTLED_STATUS = {"已付余款", "已付全款"}
 FREE_STATUS = {"友情赞助"}
+# 付款状态已表明「定金已收」：即使「定金」数字栏没填，也不再提醒收定金（issue #1-03 / #1-07）。
+DEPOSIT_PAID_STATUS = {"已付定金", "己付定金", "已付全款", "已付余款"}
+# 退单：保留历史行，但不计营收、不占档期、不进应收/催款（issue #1-02）。
+CANCELLED_ORDER_STATUS = {"退单", "已退单", "退订", "取消", "已取消"}
 
 # 主理人口径：婚庆/活动为主，二销（加片/打印）不适用，所以不计算、不展示
 UPCOMING_DAYS = 14
@@ -316,12 +320,29 @@ def day(v):
     return s[:10] if len(s) >= 10 else None
 
 
+def order_cancelled(raw):
+    """订单状态=退单（含常见取消写法）→ True。历史行保留，但不参与经营统计。"""
+    return str(cell(raw.get("订单状态")) or "").strip() in CANCELLED_ORDER_STATUS
+
+
 def money(x):
     return int(round(x))
 
 
 def pct(a, b):
     return round(a / b, 4) if b else 0.0
+
+
+def median(values):
+    """中位数：偶数样本取中间两项均值（issue #1-12）。"""
+    s = sorted(values or [])
+    n = len(s)
+    if not n:
+        return None
+    if n % 2:
+        return s[n // 2]
+    m = (s[n // 2 - 1] + s[n // 2]) / 2
+    return int(m) if float(m).is_integer() else m
 
 
 def days_between(a, b):
@@ -478,22 +499,36 @@ def build(orders_raw, leads_raw, retouch_raw, warn,
     for r in orders_raw:
         d = day(r.get("⏰档期"))
         status = cell(r.get("付款状态"))
+        order_status = cell(r.get("订单状态"))
+        price = num(r.get("💰成交价"))
+        deposit = num(r.get("定金"))
+        settled = status in SETTLED_STATUS if status else False
+        free = status in FREE_STATUS
+        cancelled = str(order_status or "").strip() in CANCELLED_ORDER_STATUS
+        # 应收只算未收部分：成交价 − 已收定金；已结清 / 免单 / 退单的余额一律为 0。
+        balance = 0.0 if (settled or free or cancelled) else max(0.0, price - deposit)
+        needs_deposit = (not settled and not free and not cancelled
+                         and balance > 0 and deposit <= 0
+                         and str(status or "").strip() not in DEPOSIT_PAID_STATUS)
         orders.append({
             "id": short_id(r.get("record_id")),
             "recordId": r.get("record_id"),
             "day": d,
             "year": int(d[:4]) if d else None,
             "month": d[:7] if d else None,
-            "price": num(r.get("💰成交价")),
+            "price": price,
             "net": num(r.get("🆘营业净额")),
             "pay": status,
-            "settled": status in SETTLED_STATUS if status else False,
-            "free": status in FREE_STATUS,
+            "settled": settled,
+            "free": free,
+            "cancelled": cancelled,
+            "balance": balance,
+            "needsDeposit": needs_deposit,
             "category": cell(r.get("类别")),
-            "orderStatus": cell(r.get("订单状态")),
+            "orderStatus": order_status,
             "photographer": cell(r.get("📸主拍")),
             "rig": cell(r.get("品牌.机位")),
-            "deposit": num(r.get("定金")),
+            "deposit": deposit,
             "ref": cell(r.get("下单|推荐")),
             "handler": cell(r.get("接单|对接")),
             "orderDay": day(r.get("￥订单时间￥")),
@@ -506,21 +541,25 @@ def build(orders_raw, leads_raw, retouch_raw, warn,
             "client": cell(r.get("👰🤵新人信息")) or "",
         })
 
-    total_price = sum(o["price"] for o in orders)
-    total_net = sum(o["net"] for o in orders)
+    # 退单保留在 orders 历史里，但经营统计（营收 / 档期 / 应收 / 渠道）只看有效单。
+    active_orders = [o for o in orders if not o["cancelled"]]
+
+    total_price = sum(o["price"] for o in active_orders)
+    total_net = sum(o["net"] for o in active_orders)
     this_month = today_s[:7]
     this_year = today_s[:4]
 
     # 今年 / 本月
-    y_orders = [o for o in orders if o["year"] and str(o["year"]) == this_year]
-    m_orders = [o for o in orders if o["month"] == this_month]
+    y_orders = [o for o in active_orders if o["year"] and str(o["year"]) == this_year]
+    m_orders = [o for o in active_orders if o["month"] == this_month]
     y_rev = sum(o["price"] for o in y_orders)
     y_net = sum(o["net"] for o in y_orders)
     m_rev = sum(o["price"] for o in m_orders)
 
-    # 应收：未结清且非免单
-    unsettled = [o for o in orders if not o["settled"] and not o["free"]]
-    unsettled_amount = sum(o["price"] for o in unsettled)
+    # 应收：未结清且非免单；金额 = 成交价 − 已收定金（余额为 0 的不算欠款）。
+    unsettled = [o for o in active_orders
+                 if not o["settled"] and not o["free"] and o["balance"] > 0]
+    unsettled_amount = sum(o["balance"] for o in unsettled)
 
     def aged(o):
         if not o["day"]:
@@ -529,7 +568,7 @@ def build(orders_raw, leads_raw, retouch_raw, warn,
 
     # 账龄分桶
     buckets = {"未到期": [0, 0.0], "0-30天": [0, 0.0], "31-60天": [0, 0.0],
-               "61-90天": [0, 0.0], "90天以上": [0, 0.0], "无档期日": [0, 0.0]}
+               "61-89天": [0, 0.0], "90天以上": [0, 0.0], "无档期日": [0, 0.0]}
     for o in unsettled:
         d = aged(o)
         if d is None:
@@ -540,12 +579,13 @@ def build(orders_raw, leads_raw, retouch_raw, warn,
             k = "0-30天"
         elif d <= 60:
             k = "31-60天"
-        elif d <= 90:
-            k = "61-90天"
+        elif d < 90:
+            k = "61-89天"
         else:
+            # 第 90 天起统一归「90天以上」，与现金页「90+」筛选（aged >= 90）一致（issue #1-09）。
             k = "90天以上"
         buckets[k][0] += 1
-        buckets[k][1] += o["price"]
+        buckets[k][1] += o["balance"]
 
     # ---- 行动 1：该催的款（已过档期 30 天以上且未结清），按金额倒序
     collect = []
@@ -555,7 +595,10 @@ def build(orders_raw, leads_raw, retouch_raw, warn,
             continue
         collect.append({
             "id": o["id"], "recordId": o["recordId"], "day": o["day"], "aged": d,
-            "amount": money(o["price"]), "category": o["category"],
+            # amount = 未收余额（成交价 − 已收定金）；price/deposit 单独保留供展示核对
+            "amount": money(o["balance"]), "balance": money(o["balance"]),
+            "price": money(o["price"]), "deposit": money(o["deposit"]),
+            "category": o["category"],
             "pay": o["pay"] or "未填", "photo": o["photographer"] or "—",
             "payNote": o["payNote"], "client": o["client"],
         })
@@ -564,11 +607,11 @@ def build(orders_raw, leads_raw, retouch_raw, warn,
 
     # ---- 行动 2：修图交付（约定日期优先；无约定按品类默认推算）
     retouch_all, retouch, retouch_soon, retouch_invalid = compute_retouch(
-        retouch_raw, orders, today)
+        retouch_raw, active_orders, today)
 
     # ---- 行动 3：未来档期
     upcoming = []
-    for o in orders:
+    for o in active_orders:
         if not o["day"] or o["day"] < today_s:
             continue
         nd = days_between(today_s, o["day"])
@@ -579,27 +622,31 @@ def build(orders_raw, leads_raw, retouch_raw, warn,
             "amount": money(o["price"]), "category": o["category"],
             "photo": o["photographer"] or "—", "pay": o["pay"] or "未填",
             "deposit": money(o["deposit"]),
+            "balance": money(o["balance"]),
+            "settled": o["settled"], "free": o["free"],
+            "needsDeposit": o["needsDeposit"],
         })
     upcoming.sort(key=lambda x: x["inDays"])
 
     # ---- 行动 4：漏网检查（三件套一链 / 相对时间轴的断点）
     gaps = []
-    no_deposit = [o for o in upcoming if o["deposit"] == 0 and o["amount"] > 0]
+    # 只提醒「还没收定金且确实还有未收余额」的有效单：已付全款 / 免单不再提醒（issue #1-03）。
+    no_deposit = [o for o in upcoming if o["needsDeposit"]]
     if no_deposit:
         gaps.append({"kind": "deposit", "label": "未来档期但没收定金",
                      "count": len(no_deposit), "amount": money(sum(o["amount"] for o in no_deposit))})
     shot_unpaid = [o for o in unsettled if o["day"] and o["day"] < today_s]
     if shot_unpaid:
         gaps.append({"kind": "unpaid", "label": "已拍完但没结清",
-                     "count": len(shot_unpaid), "amount": money(sum(o["price"] for o in shot_unpaid))})
+                     "count": len(shot_unpaid), "amount": money(sum(o["balance"] for o in shot_unpaid))})
     no_date = [o for o in unsettled if not o["day"]]
     if no_date:
         gaps.append({"kind": "nodate", "label": "未结清但没档期日",
-                     "count": len(no_date), "amount": money(sum(o["price"] for o in no_date))})
+                     "count": len(no_date), "amount": money(sum(o["balance"] for o in no_date))})
 
     # ---- 趋势：近 12 个月（连续，空月补 0）
     by_month = {}
-    for o in orders:
+    for o in active_orders:
         if not o["month"]:
             continue
         b = by_month.setdefault(o["month"], {"count": 0, "price": 0.0})
@@ -640,20 +687,20 @@ def build(orders_raw, leads_raw, retouch_raw, warn,
     for i in range(8):
         ws = week_start + timedelta(days=7 * i)
         we = ws + timedelta(days=6)
-        booked = sum(1 for o in orders if o["day"] and ws.isoformat() <= o["day"] <= we.isoformat())
+        booked = sum(1 for o in active_orders if o["day"] and ws.isoformat() <= o["day"] <= we.isoformat())
         weeks.append({"start": ws.isoformat(), "label": f"{ws.month}/{ws.day}",
                       "booked": booked, "target": round(week_target, 1)})
     horizon60 = (today + timedelta(days=60)).isoformat()
-    booked60 = sum(1 for o in orders if o["day"] and today_s <= o["day"] <= horizon60)
+    booked60 = sum(1 for o in active_orders if o["day"] and today_s <= o["day"] <= horizon60)
 
     # 近 90 天下单量会被「补录」污染（实测 36 单里 27 单档期已在过去），
     # 所以只保留未来 90 天的已排场次做增长信号，不用「新单数」。
     horizon90 = (today + timedelta(days=90)).isoformat()
-    booked90 = sum(1 for o in orders if o["day"] and today_s <= o["day"] <= horizon90)
+    booked90 = sum(1 for o in active_orders if o["day"] and today_s <= o["day"] <= horizon90)
 
-    handlers = {o["handler"] for o in orders if o["handler"]}
+    handlers = {o["handler"] for o in active_orders if o["handler"]}
     by_ref = {}
-    for o in orders:
+    for o in active_orders:
         ref = o["ref"]
         if not ref or ref in PLACEHOLDER_REFS or ref in handlers:
             continue
@@ -692,14 +739,14 @@ def build(orders_raw, leads_raw, retouch_raw, warn,
                       key=lambda c: c["first"], reverse=True)
     top_channels = sorted(channel_rows, key=lambda c: (-c["n"], -c["amount"]))[:6]
     content_orders = sum(
-        1 for o in orders if o["ref"] and any(k in str(o["ref"]) for k in PLATFORM_KEYS))
+        1 for o in active_orders if o["ref"] and any(k in str(o["ref"]) for k in PLATFORM_KEYS))
     lead_days = []
-    for o in orders:
+    for o in active_orders:
         if o["day"] and o["orderDay"]:
             v = days_between(o["orderDay"], o["day"])
             if v is not None and 0 <= v < 900:
                 lead_days.append(v)
-    lead_median = sorted(lead_days)[len(lead_days) // 2] if lead_days else None
+    lead_median = median(lead_days)
 
     # ---- 年度（对齐飞书「仪表盘」的四个头部模块）
     # 团队年度目标=成交价 SUM / 70 万；年度目标完成度=营业净额 SUM / 50 万；
@@ -745,9 +792,16 @@ def build(orders_raw, leads_raw, retouch_raw, warn,
     # ---- 一句话结论（首屏那句，自动生成）：先说缺口，再说钱
     overdue90 = buckets["90天以上"][0]
     next_month = (today.replace(day=1) + timedelta(days=32)).strftime("%Y-%m")
-    next_month_count = sum(1 for o in orders if o["month"] == next_month)
-    gap60 = TARGET_60D - booked60
-    parts = [f"未来 60 天只排了 {booked60} 场（目标 {TARGET_60D}），缺 {gap60} 场"]
+    next_month_count = sum(1 for o in active_orders if o["month"] == next_month)
+    # 缺口下限 0；超过目标单列「超额」，不触发缺口预警（issue #1-13）。
+    gap60 = max(0, TARGET_60D - booked60)
+    over60 = max(0, booked60 - TARGET_60D)
+    if over60 > 0:
+        parts = [f"未来 60 天已排 {booked60} 场（目标 {TARGET_60D}），超额 {over60} 场"]
+    elif gap60 > 0:
+        parts = [f"未来 60 天只排了 {booked60} 场（目标 {TARGET_60D}），缺 {gap60} 场"]
+    else:
+        parts = [f"未来 60 天已排 {booked60} 场（目标 {TARGET_60D}），刚好达标"]
     if next_month_count:
         parts.append(f"下月 {next_month_count} 场")
     if unsettled:
@@ -796,21 +850,23 @@ def build(orders_raw, leads_raw, retouch_raw, warn,
             "overdue90Amount": money(buckets["90天以上"][1]),
             "overdue90Count": buckets["90天以上"][0],
             "upcomingCount": len(upcoming),
-            "upcomingAmount": money(sum(u["amount"] for u in upcoming)),
-            "avgTicket": money(total_price / sum(1 for o in orders if o["price"] > 0))
-            if any(o["price"] > 0 for o in orders) else 0,
+            "upcomingAmount": money(sum(u["balance"] for u in upcoming)),
+            "avgTicket": money(total_price / sum(1 for o in active_orders if o["price"] > 0))
+            if any(o["price"] > 0 for o in active_orders) else 0,
             "totalRevenue": money(total_price),
-            "totalCount": len(orders),
+            "totalCount": len(active_orders),
+            "cancelledCount": len(orders) - len(active_orders),
             "totalNet": money(total_net),
             "booked60": booked60,
             "target60": TARGET_60D,
             "gap60": gap60,
+            "over60": over60,
             "nextMonthCount": next_month_count,
         },
         "growth": {
             "monthlyTarget": MONTHLY_TARGET,
             "weekTarget": round(week_target, 1),
-            "next60": {"booked": booked60, "target": TARGET_60D, "gap": gap60},
+            "next60": {"booked": booked60, "target": TARGET_60D, "gap": gap60, "over": over60},
             "weeks": weeks,
             "booked90": booked90,
             "leadTimeMedian": lead_median,
@@ -842,7 +898,8 @@ def build(orders_raw, leads_raw, retouch_raw, warn,
             "retouchTotal": len(retouch),
             "retouchSoon": retouch_soon[:8],
             "retouchSoonTotal": len(retouch_soon),
-            "upcoming": upcoming[:10],
+            # 全量未来档期（统计用）；展示端自己截断（issue #1-07）。
+            "upcoming": upcoming,
             "gaps": gaps,
         },
         "leads": {
@@ -1064,10 +1121,26 @@ def _b2b_score(partner, lead, today):
     return item
 
 
+def _lead_contact_state(contact_map, lead):
+    """取客资联系状态：contactKey（lead_id / record_id / 行号兜底）→ id → recordId。
+
+    只认到「待联系」或没记录时不视为已联系；兼容旧调用只传 {lead_id: contact}。
+    """
+    if not contact_map:
+        return None
+    for key in (lead.get("contactKey"), lead.get("id"), lead.get("recordId")):
+        if key is None or key == "":
+            continue
+        if key in contact_map:
+            return contact_map[key]
+    return None
+
+
 def build_b2b(orders_raw, partners_raw, inquiry_all, today=None, contact_map=None):
     """按档期表 + 往来表 + 客资库算 Top20 + 破冰榜。只读，不写飞书。
 
-    contact_map: {客资 lead_id: 客资表 contact}，只用于破冰榜「已联系的不重复排」；
+    contact_map: {客资标识: 客资表 contact}，只用于破冰榜「已联系的不重复排」；
+    标识优先 lead_id，缺省用 record_id / 行号兜底（见 build_contact_map）。
     不传就不过滤（旧调用不受影响）。
     """
     today = today or datetime.now(CST).date()
@@ -1076,6 +1149,8 @@ def build_b2b(orders_raw, partners_raw, inquiry_all, today=None, contact_map=Non
 
     stats = {}
     for r in orders_raw or []:
+        if order_cancelled(r):
+            continue
         link = r.get("❤️合作商GB") or []
         pid = link[0].get("id") if link and isinstance(link[0], dict) else None
         if not pid:
@@ -1223,7 +1298,8 @@ def build_b2b(orders_raw, partners_raw, inquiry_all, today=None, contact_map=Non
     for l in b_leads:
         if l.get("id") in matched_ids:
             continue
-        if contact_map is not None and contact_map.get(l.get("id"), "待联系") != "待联系":
+        state = _lead_contact_state(contact_map, l)
+        if state is not None and state != "待联系":
             ice_skipped_contacted += 1
             continue
         if (l.get("dq") or 0) < B2B_ICE_MIN_DQ:
@@ -1431,6 +1507,9 @@ def build_inquiry(customers_raw, unavailable_reason=""):
         notes = cell(r.get("note")) or ""
         l = {
             "id": lid if lid is not None else (rid or idx),
+            # 联系状态（contact 字段）按这个 key 对齐：lead_id 优先，缺省用 record_id / 行号兜底
+            "contactKey": ("lead:" + str(lid)) if lid is not None
+            else (("rec:" + rid) if rid else ("row:" + str(idx))),
             "recordId": rid,
             "username": cell(r.get("username")) or "",
             "name": cell(r.get("name")) or "未命名",
@@ -1559,6 +1638,33 @@ def build_inquiry(customers_raw, unavailable_reason=""):
         "source": INQUIRY_SOURCE,
         "basis": "按月/按年按客资表 last_msg（最后联系日）统计；提醒按 dq_count / days_silent / stage 计算",
     }
+
+
+def build_contact_map(customers_raw):
+    """客资表 → 联系状态映射。
+
+    同时写多种 key：lead_id 优先，record_id / 行号兜底（与 build_inquiry 的
+    contactKey / id 规则一致）。没有 lead_id 的已联系客户也能在破冰榜被排除（issue #1-08）。
+    """
+    contacts = {}
+    fallback = []
+    for idx, r in enumerate(customers_raw or [], 1):
+        state = cell(r.get("contact")) or "待联系"
+        lid = _int_or_none(r.get("lead_id"))
+        rid = str(r.get("record_id") or "")
+        if lid is not None:
+            contacts["lead:" + str(lid)] = state
+            contacts.setdefault(lid, state)
+        if rid:
+            contacts["rec:" + rid] = state
+            contacts.setdefault(rid, state)
+        if lid is None and not rid:
+            fallback.append((idx, state))
+    for idx, state in fallback:
+        contacts["row:" + str(idx)] = state
+        # 纯数字行号兜底只在没有同号 lead_id 时生效，避免串人
+        contacts.setdefault(idx, state)
+    return contacts
 
 
 # ---------------------------------------------------------------- 主流程
@@ -1913,15 +2019,7 @@ def main():
         for l in inquiry_all:
             pair = msg_map.get(l.get("username")) or (0, 0)
             l["msg30"], l["msg90"] = pair
-        contact_map = {}
-        for r in customers_raw:
-            lid = r.get("lead_id")
-            if lid is None:
-                continue
-            try:
-                contact_map[int(num(lid))] = cell(r.get("contact")) or "待联系"
-            except (TypeError, ValueError):
-                continue
+        contact_map = build_contact_map(customers_raw)
         snap["b2b"] = build_b2b(orders_raw, partners_raw, inquiry_all,
                                 today=datetime.now(CST).date(), contact_map=contact_map)
         # S-01：客资表 username → record_id，供 UI 写 last_outcome 用

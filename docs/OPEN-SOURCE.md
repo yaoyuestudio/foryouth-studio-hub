@@ -208,6 +208,7 @@ bash tools/verify-publish-gate.sh   # 红线词 0 + 构建 + 假测试库拉取 
 |:---|:---|:---|
 | 已做 | CLI / schema / 客资模板 / DSH 文档 / 名分措辞 / 11 表结构导出 | ✅ |
 | 已做（v1.2） | 独立网页模式 `standalone/server.mjs` + 多 Agent 支持（DSH 原生插件 / 其它 Agent 命令行 + 浏览器） | ✅ |
+| 已做（v1.2.1） | 修复 issue #1 的 13 项应收 / 退单 / 日期写回 / 统计问题；新增 `verify/run-issue1.sh` 回归 | ✅ |
 | 下一步 | 干净机器 clone 后按 README 从零跑通 + 一条命令端到端验收 | 🔵 计划中 |
 | 之后 | 更多主题 / 报表 / 移动端体验 | 🔵 按需 |
 

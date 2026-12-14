@@ -74,6 +74,48 @@ const COLLECT_TIMEOUT_MS = 180_000
 const CACHE_TTL_MS = 30 * 60 * 1000 // 30 分钟内不重复拉飞书
 /* 日期型字段（飞书 datetime 但语义是「某一天」）：写时补 00:00，读回只取日期。 */
 const DATE_ONLY_FIELDS = new Set(['📅约定交付日', 'due', 'snooze_until'])
+const CST_ZONE = 'Asia/Shanghai'
+const CST_DAY_FMT = new Intl.DateTimeFormat('en-CA', {
+  timeZone: CST_ZONE, year: 'numeric', month: '2-digit', day: '2-digit',
+})
+
+function cellText(value) {
+  if (value == null) return ''
+  if (Array.isArray(value)) {
+    return value.map((v) => cellText(v)).filter(Boolean).join(' / ')
+  }
+  if (typeof value === 'object') return String(value.text ?? value.name ?? value.value ?? '')
+  return String(value)
+}
+
+/**
+ * 只表示「某一天」的字段 → 业务时区（北京时间）的 YYYY-MM-DD。
+ * 兼容 `2026-12-10`、`2026-12-10 00:00`、`2026-12-10T00:00:00+08:00`、
+ * `2026-12-09T16:00:00Z`（同一北京时间日历日）、13 位毫秒数；空值 → ''。
+ * 写前冲突比较与写后读回比较都用它（issue #1-05），避免同一天两种格式被判不一致。
+ */
+export function dateOnlyDay(value) {
+  const s = cellText(value).trim()
+  if (!s) return ''
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](.*))?$/.exec(s)
+  if (m) {
+    const literal = `${m[1]}-${m[2]}-${m[3]}`
+    const rest = m[4] || ''
+    if (!rest || !/(Z|[+-]\d{2}:?\d{2})$/.test(rest)) return literal
+    const t = Date.parse(s)
+    return Number.isFinite(t) ? CST_DAY_FMT.format(new Date(t)) : literal
+  }
+  if (/^\d{13}$/.test(s)) {
+    const t = Number(s)
+    if (Number.isFinite(t)) return CST_DAY_FMT.format(new Date(t))
+  }
+  // 只对看起来像日期时间的字符串做 Date.parse；避免 "5" 这类值被解析成 2001 年
+  if (/^\d{4}[-/]/.test(s) || /\d{1,2}:\d{2}/.test(s)) {
+    const t = Date.parse(s)
+    if (Number.isFinite(t)) return CST_DAY_FMT.format(new Date(t))
+  }
+  return s
+}
 
 /** 待办表：AI 副驾四态回写（2026-12-13）。只放开下面这 7 个字段。 */
 const TODO_STATUSES = ['待办', '稍后', '已完成', '忽略']
@@ -122,9 +164,7 @@ export function buildTodoState({ recordId, status, days, note, prevNote, today =
 /** 北京时间的 YYYY-MM-DD（+08，不受宿主机时区影响）。 */
 export function cstDate(offsetDays = 0) {
   const t = new Date(Date.now() + offsetDays * 86400_000)
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
-  }).format(t)
+  return CST_DAY_FMT.format(t)
 }
 
 export function validDueDate(value) {
@@ -835,15 +875,18 @@ export function apply(ctx) {
     for (const k of keys) {
       if (!spec.fields[k]) return { ok: false, error: { code: 'photo-studio-hub/field', message: '字段不在白名单：' + k } }
       const v = fields[k]
-      // datetime 允许 13 位毫秒数（写 done_at）与 null（复原/清空）；其余一律字符串或数组
+      // datetime 允许 13 位毫秒数（写 done_at）与 null / 空串（复原/清空）；其余一律字符串或数组
       const isMs = spec.fields[k] === 'datetime' && typeof v === 'number' && Number.isFinite(v)
-      const isClear = v === null && spec.fields[k] === 'datetime'
+      const isBlank = v === null || (typeof v === 'string' && v.trim() === '')
+      const isClear = spec.fields[k] === 'datetime' && isBlank
       if (typeof v !== 'string' && !Array.isArray(v) && !isMs && !isClear) {
         return { ok: false, error: { code: 'photo-studio-hub/type', message: '字段值类型不对：' + k } }
       }
       if (typeof v === 'string' && v.length > 800) return { ok: false, error: { code: 'photo-studio-hub/long', message: '字段太长：' + k } }
-      if (DATE_ONLY_FIELDS.has(k)) {
-        const check = validDueDate(v)
+      // 主动清空（null / 空串）是合法写回，不再当非法日期拒绝（issue #1-06）
+      if (DATE_ONLY_FIELDS.has(k) && !isClear) {
+        // ISO / 毫秒数也先折算成北京时间日历日，再校验日期本身是否合法
+        const check = validDueDate(dateOnlyDay(v))
         if (!check.ok) {
           auditLine({ ts: new Date().toISOString(), table: tableKey, recordId, fields: { [k]: v }, result: 'rejected-bad-date', reason: check.message })
           return { ok: false, error: { code: 'photo-studio-hub/bad-date', message: check.message } }
@@ -863,17 +906,19 @@ export function apply(ctx) {
     const before = await readFeishuRecord(tableId, recordId, keys)
     if (!before.ok) return { ok: false, error: { code: 'photo-studio-hub/read', message: '写前读值失败：' + before.reason } }
     /* 读回比较：datetime 一律折成毫秒再比——写进去的是 13 位毫秒，读回来是 ISO（+08:00），
-       直接字符串比会「写成功却报 mismatch」。日期型字段只比到天。 */
+       直接字符串比会「写成功却报 mismatch」。只表示「某一天」的字段先按北京时间折算日历日
+       （YYYY-MM-DD 与 2026-12-10T00:00:00+08:00 视为同一天），再比较（issue #1-05）。 */
     const normField = (k, v) => {
+      if (DATE_ONLY_FIELDS.has(k)) return dateOnlyDay(v)
       const n = norm(v)
       if (spec.fields[k] === 'datetime') {
-        const str = String(n == null ? '' : n)
+        const str = String(n == null ? '' : n).trim()
         if (!str) return ''
         if (/^\d{13}$/.test(str)) return str
         const t = Date.parse(str)
         return Number.isFinite(t) ? String(t) : str
       }
-      return DATE_ONLY_FIELDS.has(k) ? String(n).slice(0, 10) : n
+      return n
     }
     for (const k of keys) {
       if (Object.prototype.hasOwnProperty.call(expect, k) && normField(k, before.values[k]) !== normField(k, expect[k])) {
@@ -887,10 +932,14 @@ export function apply(ctx) {
     const body = {}
     for (const k of keys) {
       const type = spec.fields[k]
-      if (fields[k] === null) { body[k] = null; continue }
+      const v = fields[k]
+      if (v === null || (DATE_ONLY_FIELDS.has(k) && typeof v === 'string' && v.trim() === '')) {
+        body[k] = null
+        continue
+      }
       body[k] = type === 'select'
-        ? [String(fields[k])]
-        : (DATE_ONLY_FIELDS.has(k) ? String(fields[k]).slice(0, 10) + ' 00:00' : fields[k])
+        ? [String(v)]
+        : (DATE_ONLY_FIELDS.has(k) ? dateOnlyDay(v) + ' 00:00' : v)
     }
     if (payload?.dryRun) {
       return { ok: true, value: { dryRun: true, before: before.values, body, ms: Date.now() - started } }

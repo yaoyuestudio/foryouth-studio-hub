@@ -22,12 +22,18 @@
 | `rules/*.json` | 验收规则：工作台 / 驾驶舱（iframe）/ 微信客资 |
 | `baselines/*.json` | 基线数值（**要提交**，它就是契约） |
 | `check.sh` | 一键：起服务 → 跑规则 → 退服务 |
+| `run-issue1.sh` | issue #1 的 13 项回归（算数 / 写回 / 页面三段，假数据 + 临时目录） |
+| `issue1-collect.py` | 01/02/03/07/08/09/12/13：直接调 `collect.build()` 断言口径 |
+| `issue1-writeback.mjs` | 05/06：模拟宿主 + 假 feishu CLI 驱动 `index.js` 写回 |
+| `issue1-console.mjs` | 01/02/03/04/06/07/09/10/11/13：无头 Chrome + 临时快照 + 独立模式刷新失败 |
+| `issue1-fixtures.py` | 给页面回归生成临时快照（只写临时目录） |
 
 ## 用法
 
 ```bash
 ./verify/check.sh                      # 日常验收：过了 exit 0，红了 exit 1
 ./verify/check.sh --json /tmp/r.json   # 同时落结构化结果
+bash verify/run-issue1.sh              # issue #1 的 13 项回归：过了 exit 0
 node verify/run.mjs --rules verify/rules/hub-console.json --base http://127.0.0.1:18801 --update
                                        # 有意改版后重置基线（先看 diff 再提交）
 ```
