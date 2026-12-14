@@ -1,10 +1,13 @@
 {
   "name": "@local/photo-studio-hub",
-  "version": "0.2.0",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
   "license": "SEE LICENSE IN LICENSE",
   "description": "摄影工作室中台：飞书多维表格驱动的经营面板（工作台 + 3D 驾驶舱 + 微信客资）。数据只来自你自己的 Base。",
+  "scripts": {
+    "standalone": "node standalone/server.mjs"
+  },
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
@@ -13,6 +16,7 @@
   },
   "files": [
     "index.js",
+    "standalone/server.mjs",
     "client.js",
     "console.html",
     "console.template.html",

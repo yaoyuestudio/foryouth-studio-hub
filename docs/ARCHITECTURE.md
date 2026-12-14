@@ -8,6 +8,7 @@
 | 层 | 文件 | 职责 | 运行在哪 |
 |:---|:---|:---|:---|
 | **Host** | `index.js` | 注册唯一路由 `POST /api/photo-studio-hub`；读快照、拉飞书、写回白名单字段、记审计；提供 `studio_snapshot` 工具 | DSH 进程（Node） |
+| **Host（独立网页模式）** | `standalone/server.mjs` | 同一条 `POST /api/photo-studio-hub` 路由的只读子集：读快照、刷新、本地状态、热补丁、联系结果本地记录；未启用端点明确报错 | 本机 Node 进程（`npm run standalone`） |
 | **Client** | `client.js`（构建产物，内嵌 `console.html` / `wechat.html` / `deck.html`） | 工作台 / 客资页 / 3D 驾驶舱；只发 `{endpoint, payload}`，不直接连飞书 | 浏览器 / DSH 内置页 |
 | **数据层** | `collect.py`、`todo_state.py` | 用官方飞书 CLI 只读拉取 11 张表 → `snapshot.json`；AI 待办四态写回 | Python 3（标准库） |
 
@@ -52,6 +53,21 @@ flowchart TB
     style H fill:#B5EAD7,stroke:#8CC4A8,color:#3D5C4A
 ```
 
+### 两种 Host 形态：DSH 插件与独立网页模式
+
+**独立网页模式与 DSH 插件共用同一套页面与 `/api/photo-studio-hub` 协议。** 前端（`console.html` / `deck.html` / `wechat.html`）只认这条路由，所以换 Host 不用改页面；两种 Host 的差别只在「实现了哪些端点」：
+
+| | DSH 插件（原生） | 独立网页模式 |
+|:---|:---|:---|
+| Host | `index.js`，跑在 DSH 进程里 | `standalone/server.mjs`，本机 Node 进程 |
+| 启动 | 装进 DSH profile 并重启 DSH | `npm run standalone`（可带 `--port` / `--snap` / `--dir`） |
+| 静态页面 | 不负责（DSH 侧栏加载 `client.js`） | 直接托管仓库根下的页面 / 样式 / 脚本 / 资源（`/` → `console.html`，防目录穿越） |
+| 已实现端点 | 全部 | `snapshot` / `refresh` / `state` / `save-state` / `wechat-state` / `save-wechat-state` / `overrides` / `audit` / `contact-log` |
+| 未启用端点 | — | `write` / `save-todo-state` / `asr` → 明确返回 `{ok:false,error:{code, message:'独立网页模式未启用该功能（DSH 插件模式可用）'}}` |
+| 写回飞书 / 待办四态 / 语音 | ✅ | ❌ |
+
+独立网页模式只做「看 + 本地状态」：快照直接读 `--snap` 指定的文件；`refresh` 真执行 `python3 collect.py --out <snap>`，失败如实返回错误，不把旧缓存伪装成刷新成功。它不写飞书、不产生写回审计（`audit` 返回空列表）。
+
 ## 二、一次读的数据流
 
 1. Client 启动 → `POST /api/photo-studio-hub {endpoint:'snapshot'}`。
@@ -62,6 +78,7 @@ flowchart TB
 3. `collect.py` 用官方飞书 CLI **只读**读取 11 张表，算成一份 `snapshot.json`：营收 / 应收账龄 / 档期缺口 / 咨询漏斗 / 修图队列 / 客资提醒 / 渠道等。
 4. Client 只拿这份快照渲染；驾驶舱与工作台共用同一份快照（同一页 iframe 注入，不二次请求）。
 5. 手动刷新：Client 调 `endpoint:'refresh'`，Host 忽略缓存强制重拉（约 7 秒）。
+6. 独立网页模式：`snapshot` 直接读 `--snap`（默认 `$PSH_CACHE_DIR/snapshot.json`）；`refresh` 真跑 `collect.py --out <snap>`，子进程失败 / 超时 / 快照不可读都返回错误原因，不假装成功。
 
 ## 三、一次写的数据流（白名单）
 
@@ -84,13 +101,15 @@ flowchart TB
 | 文件 / 目录 | 默认位置 | 内容 | 谁能改 |
 |:---|:---|:---|:---|
 | `snapshot.json` | `$PSH_CACHE_DIR` | 飞书快照（面板的唯一数据源） | `collect.py` / Host |
-| `state.json` | `$PSH_CACHE_DIR` | 工作台本地状态（已读 / 稍后等） | Host |
+| `panel-state.json` | `$PSH_CACHE_DIR` | 工作台本地状态（待办 / C 端提醒） | Host |
 | `wechat-state.json` | `$PSH_CACHE_DIR` | 客资页本地状态（已联系 / 稍后 / 备注） | Host |
+| `contact-log.ndjson` | `$PSH_CACHE_DIR` | 联系结果本地记录（一行一条） | Host 追加 |
 | `write-audit.ndjson` | `$PSH_CACHE_DIR` | 写回审计 | Host 追加 |
 | `daily/YYYY-MM-DD.json` | `$PSH_DAILY_DIR` | 每日总结（可选，没有就显示「今天的日报还没生成」） | 外部生成 |
 | `ai-todo.json` / `schedule-gap.json` | `$PSH_CACHE_DIR` | AI 副驾两路数据（可选） | 外部生成 |
 
 > 客资表本身只在**你的飞书 Base**里；本地只存「已联系 / 稍后 / 备注」这类界面状态，不存客资正文。
+> 独立网页模式会写 `panel-state.json` / `wechat-state.json` / `contact-log.ndjson`，不写 `write-audit.ndjson`（它没有写回能力）。
 
 ## 五、隔离：缓存 / 配置 / 路由都可换
 
@@ -101,7 +120,8 @@ flowchart TB
 | **缓存目录** | `PSH_CACHE_DIR` | 快照 / 状态 / 审计 / 手机号小库全部跟着走；测试时可指向临时目录 |
 | **配置目录** | DSH profile 自己的 `package.json` + 环境变量文件（如 `~/.config/photo-studio-hub/env.sh`） | 换 profile / 换机器不用改源码 |
 | **飞书 Base** | `PSH_BASE_TOKEN` + `PSH_TABLE_*` | 每个使用者用自己的 Base；代码里没有任何写死的 Base token / 表 ID |
-| **界面端点** | 默认 `POST /api/photo-studio-hub`；前端所有请求集中在 `api()`，并支持 `window.__PSH_OVERRIDES_ENDPOINT` 覆盖（调试 / 联调） | 换路由只需改 Host 一处常量 + 前端默认值 |
+| **界面端点** | 默认 `POST /api/photo-studio-hub`；前端所有请求集中在 `api()`，并支持 `window.__PSH_OVERRIDES_ENDPOINT` 覆盖（调试 / 联调） | 换路由只需改 Host 一处常量 + 前端默认值；`index.js` 与 `standalone/server.mjs` 共用这条路由 |
+| **独立网页 Host** | `node standalone/server.mjs`（`--port` / `--snap` / `--dir`） | 不启动 DSH；状态仍写 `PSH_CACHE_DIR`，默认 `--snap` 也指向那里 |
 | **热补丁目录** | `PSH_OVERRIDES_DIR` | 改颜色 / 间距 / 文案不重建产物，覆盖层只读、坏 JSON 静默降级 |
 | **飞书 CLI** | `PSH_FEISHU_CLI` | 有现成的 `feishu` 包装器就直接复用，不必装第二份登录态 |
 | **目标数字** | `PSH_MONTHLY_TARGET` / `PSH_TARGET_TEAM` / `PSH_TARGET_NET` | 默认是示例值，按自己的经营目标改 |

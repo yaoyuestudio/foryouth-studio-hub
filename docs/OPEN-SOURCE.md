@@ -6,7 +6,7 @@
 ## 一、这是什么
 
 **一句话**：把飞书多维表格里的经营数据（档期、修图、往来、客资、待办），收成「今天该干什么」的一屏数字。
-对外名 **ForYouth Studio Hub**，插件名 `@local/photo-studio-hub`，跑在 DeepSeek Harness（DSH）里。
+对外名 **ForYouth Studio Hub**，插件名 `@local/photo-studio-hub`；原生跑在 DeepSeek Harness（DSH）里，也支持独立网页模式（任何能执行命令 + 开浏览器的 Agent）。
 
 这是一个**一人 / 两三人摄影工作室**给自己做的工具，不是 SaaS：
 
@@ -67,6 +67,7 @@
 | 公开 | 客资口径：飞书「客资」表人工填写、B/C 分档、14 / 30 天提醒 | ✅ 随仓公开 |
 | 公开 | 建表资料：`tables/`（11 表结构 + CSV 表头 + 全假示例行） | ✅ 随仓公开 |
 | 公开 | 数值验收：`verify/check.sh` + 16 组规则 + 基线；`tools/verify-publish-gate.sh` 发布门禁 | ✅ 随仓公开 |
+| 公开 | 独立网页模式：`standalone/server.mjs` + 多 Agent 支持（DSH 原生插件 / 其它 Agent 命令行 + 浏览器） | ✅ 随仓公开 |
 | 不随仓 | 作者本机快照 / 本地状态 / 每日总结 / 任何真实客户数据 | ⛔ 不进仓库 |
 | 商业授权 | 团队 >10 人 / 转售 / 对外托管 / 部署与定制支持 | 🔵 按需授权 |
 
@@ -76,11 +77,11 @@
 
 | 步 | 做什么 | 现在顺不顺 |
 |:--:|:---|:---|
-| 1 | 装环境：Python 3.10+、Node 22+（可选）、Chrome（可选）、飞书 CLI | ✅ 安装与包装器步骤见 README §四 |
+| 1 | 装环境：Python 3.10+、Node 18+（方式 B 需要；验收需 22+）、Chrome（可选）、飞书 CLI | ✅ 安装与包装器步骤见 README §四 |
 | 2 | 建自己的飞书 Base（表名 / 字段照 `tables/` + `docs/BASE-SCHEMA.md`） | ✅ 11 表结构与 CSV 表头已给；从零建表仍建议按文档走一遍 |
 | 3 | 填环境变量（2 硬必填 + 可选表 ID） | ✅ |
 | 4 | 拉取 + 构建 | `python3 collect.py` → `bash tools/build.sh` |
-| 5 | 加载进 DSH 并验收 | link 进 profile 的 dependencies + 登记 `dsh.profile.bundles`；`./verify/check.sh` 可选 |
+| 5 | 运行 + 验收 | 方式 A：link 进 DSH profile + 登记 `dsh.profile.bundles` 并重启；方式 B：`python3 collect.py` → `npm run standalone` → 浏览器打开本地地址；`./verify/check.sh` 可选 |
 
 | 变量 | 必填? | 缺了会怎样 |
 |:---|:---:|:---|
@@ -96,7 +97,30 @@
 
 🔵 `verify/check.sh` 只验界面数值（尺寸、溢出、字号），不连飞书；基线基于作者数据，别人数据跑红属正常（可跳过）。
 
-## 五、建表与数据准备
+## 五、支持哪些 Agent
+
+**原生插件只有 DSH；其它 Agent 走「命令行 + 浏览器」的独立网页模式。** 两种模式共用同一套页面与 `/api/photo-studio-hub` 协议，区别在「谁当 Host」和「能不能写回飞书」。
+
+| Agent | 模式 | 怎么用 | 写回飞书 / 待办四态 / 语音 |
+|:---|:---|:---|:---:|
+| **DSH（DeepSeek Harness）** | 原生插件 | README §四 方式 A：装进 profile、重启 DSH，左侧栏入口 | ✅ |
+| **WorkBuddy / 豆包 / 千问办公 / Codex / Claude Code / Cursor / 任意 Agent** | 独立网页模式（命令行 + 浏览器） | README §四 方式 B：在仓库目录执行 `python3 collect.py` → `npm run standalone` → 打开 `http://127.0.0.1:8787/console.html` | ❌ 明确提示未启用 |
+
+### 原生插件 vs 命令行模式
+
+| 对比 | 原生插件（DSH） | 独立网页模式（其它 Agent） |
+|:---|:---|:---|
+| 入口 | DSH 侧栏「工作室控制台」「微信客资」 | 浏览器打开本地地址 |
+| 启动 | 装插件 + 重启 DSH | 两条命令：`python3 collect.py`、`npm run standalone` |
+| 写回飞书 / 待办四态 / 语音 | ✅ | ❌ 返回明确错误（不静默成功） |
+| 看快照 / 刷新 / 本地状态 / 客资备注 | ✅ | ✅ |
+| 依赖 | DSH + Python + 飞书 CLI | Python + Node.js + 飞书 CLI（不用 DSH） |
+
+🔵 一句话：**DSH 是唯一的原生插件；其它 Agent 不是「插件」，只是替你执行命令行并打开网页**——所以「支持 WorkBuddy / 豆包 / 千问办公 / Codex」的意思是：这些 Agent 能在本机跑这两条命令并打开网页，不是给它们各做了一个插件。
+
+> 各 Agent 的具体口令与差异见 [docs/AGENTS.md](AGENTS.md)。
+
+## 六、建表与数据准备
 
 | 资料 | 内容 | 位置 |
 |:---|:---|:---|
@@ -107,9 +131,9 @@
 | 客资填写模板 | 3 条全假示例（`示例·林女士` / `示例·周先生` / `示例·陈女士`） | [fixtures/](../fixtures/README.md) |
 
 - `tables/` 里的示例行全部是合成数据：人名 `示例·…`、公司 `青禾影像`、金额 1200 / 2600 / 8600 这类示例值；不含真实姓名、公司、电话、身份证号或表 ID。
-- 建表 / 填表 / 日常维护可以用飞书 App、飞书网页版，或任何能操作飞书的智能体（WorkBuddy / 千问办公 / 豆包等）；**只有运行面板必须用 DSH**。
+- 建表 / 填表 / 日常维护可以用飞书 App、飞书网页版，或任何能操作飞书的智能体（WorkBuddy / 千问办公 / 豆包等）；运行面板可以走 DSH 原生插件，也可以用其它 Agent 跑独立网页模式；**写回飞书必须用 DSH 原生插件**。
 
-## 六、集成接口（给开发者）
+## 七、集成接口（给开发者）
 
 Host 只有一条路由：`POST /api/photo-studio-hub`，body 是 `{ endpoint, payload }`，返回 `{ ok, value }`。
 
@@ -125,7 +149,9 @@ Host 只有一条路由：`POST /api/photo-studio-hub`，body 是 `{ endpoint, p
 
 写回白名单只放开 **订单 / 修图进度 / 客资** 三张业务表的指定字段（外加「待办」表的状态字段）；金额、公式、附件一律不动。细节见 [ARCHITECTURE.md](ARCHITECTURE.md)。
 
-## 七、商用怎么授权
+🔵 独立网页模式（`standalone/server.mjs`）实现同一路由的只读子集：`snapshot` / `refresh` / `state` / `save-state` / `wechat-state` / `save-wechat-state` / `overrides` / `audit` / `contact-log`；`write` / `save-todo-state` / `asr` 返回明确错误「独立网页模式未启用该功能（DSH 插件模式可用）」。
+
+## 八、商用怎么授权
 
 - **授权主体**：ForYouth（个人开发者，非公司）。
 - **联系方式**：邮箱 `yaoyuestudio@gmail.com`；微信扫码 [assets/wechat-contact.png](../assets/wechat-contact.png)。
@@ -143,7 +169,7 @@ Host 只有一条路由：`POST /api/photo-studio-hub`，body 是 `{ endpoint, p
 
 🔴 授权是**书面许可**，不是技术锁：它能约束关系、留下证据，拦不住改代码的人。
 
-## 八、测试数据与脱敏
+## 九、测试数据与脱敏
 
 两条铁律：**全假数据、可重跑**；随仓不带任何真实客户。
 
@@ -164,26 +190,28 @@ bash tools/verify-publish-gate.sh   # 红线词 0 + 构建 + 假测试库拉取 
 - 全仓扫敏感词必须 **0 命中**；脚本不含任何 token / 表 ID，测试库凭据只从临时环境变量传入。
 - 本仓库的截图与示例行只用 `示例·…` / `青禾影像` / 1200 / 2600 / 8600 这类假值。
 
-## 九、已知限制
+## 十、已知限制
 
 | 限制 | 影响 | 有没有解 |
 |:---|:---|:---|
 | 不是 SaaS，没有多租户 / 账号体系 | 只能装自己机器上，团队各装一份 | ⛔ 不做 |
-| 依赖飞书账号 + DSH | 两样缺一跑不起来 | 🔵 飞书可换自己 Base，DSH 必须装 |
+| 依赖飞书账号 + DSH（写回类能力） | 飞书必装；写回飞书 / 待办四态 / 语音必须装 DSH；只看页面可用独立网页模式 | 🔵 飞书可换自己 Base；DSH 仅写回类能力必需 |
+| 独立网页模式不支持写回飞书 | 写回类操作只能在 DSH 原生插件模式 | ✅ 会明确报错，不静默成功 |
 | 手机端是独立安装包 | 不在本仓库，需另装 | ✅ 独立维护 |
 | 客资表需人工填写 | 客资维护靠你填表 / 导入模板 | ✅ 飞书表就是录入入口 |
 | 不做二销 / 加片 | 婚礼加片场景不覆盖 | ⛔ 产品定位如此 |
 | 只能抬成本，不能技术锁死 | 拦不住改代码的人 | 🔴 如实写，不承诺 |
 
-## 十、路线图
+## 十一、路线图
 
 | 阶段 | 内容 | 状态 |
 |:---|:---|:---|
 | 已做 | CLI / schema / 客资模板 / DSH 文档 / 名分措辞 / 11 表结构导出 | ✅ |
+| 已做（v1.2） | 独立网页模式 `standalone/server.mjs` + 多 Agent 支持（DSH 原生插件 / 其它 Agent 命令行 + 浏览器） | ✅ |
 | 下一步 | 干净机器 clone 后按 README 从零跑通 + 一条命令端到端验收 | 🔵 计划中 |
 | 之后 | 更多主题 / 报表 / 移动端体验 | 🔵 按需 |
 
-## 十一、作者与联系
+## 十二、作者与联系
 
 ForYouth，摄影工作室（一人 + 1 名搭档），婚礼为核心，另有写真、领证、亲子、活动、教学。
 

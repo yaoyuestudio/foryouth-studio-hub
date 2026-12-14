@@ -6,13 +6,14 @@
 
 <p align="center">
   把飞书多维表格里的档期、修图、应收、客资，算成「今天该干什么」的一屏数字；<br>
-  外加一个 3D 驾驶舱和一张客资页。跑在 <a href="https://deepseek.com">DeepSeek Harness</a> 上。
+  外加一个 3D 驾驶舱和一张客资页。原生跑在 <a href="https://deepseek.com">DeepSeek Harness</a> 上，也支持独立网页模式（任何能执行命令的 Agent）。
 </p>
 
 > - 数据只在**你自己的**飞书 Base 里，本仓库不含任何真实数据
 > - **微信侧只有一张飞书「客资」表，由使用者本人人工填写**；本仓库不接入任何自动化取数，也不读取本机聊天记录或通讯录
 > - 所有私有配置走环境变量，源码里没有 token、表 ID、本机路径
 > - 小团队（≤10 人）自己用免费（含自己工作室经营）；超过 10 人或转售/对外托管需书面授权
+> - 运行方式三种：**DSH 原生插件** / **独立网页模式（任何能执行命令 + 开浏览器的 Agent）** / **建表填表交给常用智能体**；见 §四「运行方式（三种）」
 
 ---
 
@@ -83,28 +84,30 @@ flowchart LR
 
 🔵 实线是读、虚线是写；写只能走**白名单**，写完必须读回核对，全程记审计。
 
-- 三层：**Host**（`index.js`，一条 `/api/photo-studio-hub` 路由）→ **Client**（`client.js` 内嵌工作台 / 客资 / 驾驶舱）→ **数据层**（`collect.py` + `todo_state.py`）。
+- 三层：**Host**（`index.js` 是 DSH 原生插件；`standalone/server.mjs` 是独立网页模式，两者共用同一条 `/api/photo-studio-hub` 路由与同一套页面）→ **Client**（`client.js` 内嵌工作台 / 客资 / 驾驶舱）→ **数据层**（`collect.py` + `todo_state.py`）。
+- 独立网页模式与 DSH 插件共用同一套页面与 `/api/photo-studio-hub` 协议；区别是独立模式只读快照 + 本地状态，写回飞书 / 待办四态 / 语音只在 DSH 插件模式可用（详见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)）。
 - 写回白名单只放开 **订单 / 修图进度 / 客资** 三张业务表的指定字段（外加「待办」表的状态字段）；金额、公式、附件一律不动。
 - 快照缓存默认 `~/.cache/photo-studio-hub/snapshot.json`，可用 `PSH_CACHE_DIR` 改；缓存目录、配置目录、路由都可换，详见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
 
 ---
 
-## 四、快速开始（5 步）
+## 四、快速开始（准备 3 步 + 运行方式三选一）
 
-> 一句话：**连飞书 → 建表 → 填客资表 → 装 DSH 插件 → 拉取 + 验收**。
-> 只有第 4 步需要 DSH；建表、填表、日常维护都不绑定 DSH（见 §五「用别的软件也行」）。
+> 一句话：**连飞书 → 建表 → 填客资表 → 选一种方式运行**。
+> 三种运行方式：**① DSH 插件（原生）**、**② 独立网页模式（任何能执行命令 + 开浏览器的 Agent）**、**③ 建表 / 填客资表 / 日常维护（交给常用智能体）**；见本节第 4 步。
 
 ### 0. 前置条件
 
 | 依赖 | 要求 | 用在哪 |
 |:---|:---|:---|
-| **DSH（DeepSeek Harness）** | 能正常启动，知道自己在用哪个 profile | 加载本插件（第 4 步） |
+| **DSH（DeepSeek Harness）** | 能正常启动，知道自己在用哪个 profile | 方式 A：加载本插件（原生插件，唯一支持写回飞书） |
 | **Python** | 3.10+（只用标准库，无 pip 依赖） | `collect.py`、构建脚本 |
-| **Node.js** | 22+（用到内置 `WebSocket` / `fetch`） | 仅 `verify/` 验收脚本；不跑验收可以不装 |
-| **Chrome** | 本机 Chrome；非默认路径用 `PSH_CHROME` 指定 | 仅 `verify/` 验收 |
+| **Node.js** | 18+（推荐 22+；`verify/` 验收用到内置 `WebSocket` / `fetch`） | 方式 B：`npm run standalone`；方式 A 不装也能跑；跑 `verify/` 验收需 22+ |
+| **Chrome** | 本机 Chrome；非默认路径用 `PSH_CHROME` 指定 | 仅 `verify/` 验收（可选） |
 | **飞书 CLI（`lark-cli`）** | 第 1 步安装 | 读 / 写飞书多维表格 |
 
-> Node.js 18 没有全局 `WebSocket`，跑 `verify/` 会直接报错；界面本身不需要 Node。
+> 方式 B（独立网页模式）只需要 Python + Node.js，不装 DSH；写回飞书 / 待办四态 / 语音输入仍只在方式 A（DSH 原生插件）可用。
+> Node.js 18 没有全局 `WebSocket`，跑 `verify/` 会直接报错；`standalone/server.mjs` 只用标准库，不受此限。
 
 ### 1. 连飞书：装 `lark-cli` 并拿到 Base token 和表 ID
 
@@ -176,7 +179,7 @@ feishu base +table-list --base-token "$PSH_BASE_TOKEN"
    - 机器可读的完整结构（11 表 / 271 字段 / 公式与关联类型）：**`tables/base-schema.json`**
    - 表名可以自取（代码只认表 ID）；**字段名必须逐字一致**。
    - 着急的话最少建 2 张：`档期表`（硬必填）+ 其余任意；想看到完整面板建议把前 6 张都建了。
-3. 记下该 Base 的表 ID，填进第 4 步的环境变量。
+3. 记下该 Base 的表 ID，填进第 4 步的环境变量（方式 A / B 都要）。
 
 > 不想手工抄字段？飞书支持导入 CSV 建表，导入 `tables/*.csv` 后再核对类型 / 公式列即可。
 > 建表顺序、必填字段、公式/关联不能手填的清单，见 [docs/TABLES.md](docs/TABLES.md)。
@@ -189,7 +192,11 @@ feishu base +table-list --base-token "$PSH_BASE_TOKEN"
 - 提醒口径（B 端 / C 端）与每个字段的含义：见 [docs/BASE-SCHEMA.md](docs/BASE-SCHEMA.md) 的「客资」一节
 - 全假示例：`示例·林女士`（进 B 提醒）、`示例·周先生`（进 C 提醒）、`示例·陈女士`（不进提醒）
 
-### 4. 装 DSH 插件
+### 4. 运行方式（三种）
+
+#### 方式 A：DSH 插件（原生 · 一键）
+
+> 这是唯一的**原生插件**模式：左侧栏入口、写回飞书、待办四态、语音输入、写回审计都可用。
 
 1. 找到你正在用的 DSH profile（常见 `desktop` / `web`）：
 
@@ -243,6 +250,31 @@ source ~/.config/photo-studio-hub/env.sh
 > 本仓库 `package.json` 已带 `dsh.bundle.patch`，注册后会把 `photo-studio-hub` 插入 DSH 插件树。
 > 不同 DSH 版本的插件安装入口可能略有差异；核心是让 profile 能解析 `@local/photo-studio-hub` 并在 bundles 里启用它。
 
+#### 方式 B：独立网页模式（不装 DSH，任何能执行命令 + 开浏览器的 Agent）
+
+> 页面和 DSH 插件**共用同一套页面 + `/api/photo-studio-hub` 协议**；`standalone/server.mjs` 当 Host，只用 Node 标准库。
+> 适合 WorkBuddy、豆包、千问办公、Codex、Claude Code、Cursor 或任何能执行命令的 Agent（各 Agent 的具体口令见 [docs/AGENTS.md](docs/AGENTS.md)）。
+
+```bash
+# 在仓库根目录；先准备好环境变量（见方式 A 第 4 小步的 env.sh，或在当前终端 export 同样变量）
+python3 collect.py
+npm run standalone
+# 浏览器打开 http://127.0.0.1:8787/console.html（工作台 / 驾驶舱）
+# 客资页：http://127.0.0.1:8787/wechat.html
+```
+
+- 启动参数：`--port`（默认 8787）、`--snap`（默认 `$PSH_CACHE_DIR/snapshot.json`）、`--dir`（默认仓库根）；只绑定 `127.0.0.1`。例如 `npm run standalone -- --port 8788`。
+- 已实现端点：`snapshot`、`refresh`（真执行 `collect.py --out <snap>`，失败如实报错）、`state` / `save-state`、`wechat-state` / `save-wechat-state`、`overrides`、`audit`、`contact-log`（本地 NDJSON）。
+- 未启用端点：`write`、`save-todo-state`、`asr` —— 返回明确错误 `独立网页模式未启用该功能（DSH 插件模式可用）`，不静默成功。
+- 本地状态写到 `$PSH_CACHE_DIR`（默认 `~/.cache/photo-studio-hub`）：`panel-state.json`、`wechat-state.json`、`contact-log.ndjson`。
+- 驾驶舱在 `console.html` 里（默认首屏就是驾驶舱；加 `?workbench=1` 直接进工作台）；`deck.html` 需要工作台注入数据，不作为独立入口。
+
+#### 方式 C：建表 / 填客资表 / 日常维护（交给常用智能体）
+
+这一层不绑定 DSH，也不绑定某个 Agent：飞书 App / 网页版，或任何能操作飞书的智能体都能做。完整清单与提示词见 §五「用别的软件也行」；各 Agent 的具体口令见 [docs/AGENTS.md](docs/AGENTS.md)。
+
+> 一句话分工：**① DSH 是唯一原生插件（一键、可写回）；② 其它 Agent 走「执行命令行 + 打开网页」的独立网页模式；③ 建表 / 填表 / 维护交给常用智能体就行。**
+
 ### 5. 拉取 + 验收
 
 ```bash
@@ -259,6 +291,8 @@ node verify/serve-hub.mjs --port 18801
 # 浏览器打开 http://127.0.0.1:18801/console.html
 # 快照不在默认路径时加 --snap /path/to/snapshot.json
 ```
+
+> `verify/serve-hub.mjs` 是**验收用 mock**（不写状态、`refresh` 只回本机快照）；日常使用请走方式 B 的 `npm run standalone`。
 
 **数值门禁（需要 Node 22+、Chrome、一份快照）**：
 
@@ -290,16 +324,17 @@ bash tools/verify-publish-gate.sh
 
 ## 五、用别的软件也行（建表 / 填表 / 维护不绑定 DSH）
 
-**中台插件本身必须跑在 DSH 里**；但准备工作——建飞书表、填客资表、日常维护——**不绑定 DSH**，可以用任何能操作飞书的多维表格工具或智能体来做：
+**原生插件只有 DSH**；但准备工作（建飞书表、填客资表、日常维护）**不绑定 DSH**，跑页面也可以用任何能执行命令 + 开浏览器的 Agent：
 
 | 要做的事 | 可以用什么 | 说明 |
 |:---|:---|:---|
 | 建 11 张表、对齐字段名 / 类型 | 飞书多维表格 App / 网页版；WorkBuddy / 千问办公 / 豆包等能操作飞书的智能体 | 把 `tables/README.md` + `tables/base-schema.json` 丢给它们，让它们按结构建表 |
 | 填客资表、补备注、更新联系结果 | 飞书 App / 网页版；任意能编辑飞书表格的智能体 | 客资表本来就是人工填写，谁来填都行 |
 | 导出现有数据、做月度对账 | 飞书自身的导出 / 视图 / 仪表盘 | 中台只读，不会改你的原始数据 |
-| 真正运行面板、驾驶舱、写回飞书 | **只有 DSH + 本插件** | 这一层离不开 DSH |
+| 运行面板 / 驾驶舱 / 客资页 | DSH 原生插件（方式 A）；或任意能执行命令 + 开浏览器的 Agent 跑独立网页模式（方式 B） | 共用同一套页面与 `/api/photo-studio-hub`；写回飞书 / 待办四态 / 语音只有方式 A 支持 |
+| 写回飞书 / 待办四态 / 语音输入 | **只有 DSH + 本插件（方式 A）** | 独立网页模式会明确返回「未启用该功能」 |
 
-🔵 准确说法：**「建表 / 填表 / 维护可以用别的智能体，插件运行必须用 DSH」**，不是「插件能在别的软件里跑」。
+🔵 准确说法：**原生插件只有 DSH；「建表 / 填表 / 维护」谁都能做；「跑页面」任何能执行命令 + 开浏览器的 Agent 都能做；「写回飞书」只有 DSH 插件模式能做**。给各 Agent 的具体口令见 [docs/AGENTS.md](docs/AGENTS.md)。
 
 > 给智能体的提示词可以直接写：*「按这个仓库的 `tables/base-schema.json` 在飞书建一个 Base，11 张表，字段名逐字一致；客资表照 `tables/05-客资.csv` 的表头建，示例行不要导入。」*
 
@@ -310,12 +345,15 @@ bash tools/verify-publish-gate.sh
 ```text
 photo-studio-hub/
 ├── index.js                # Host：/api/photo-studio-hub + studio_snapshot 工具
+├── standalone/
+│   └── server.mjs          # 独立网页模式 Host：同一套页面 + 同一条 /api/photo-studio-hub 协议
 ├── collect.py              # 飞书 → snapshot.json（只读拉取）
 ├── todo_state.py           # AI 待办四态：幂等写回 + 状态回读
 ├── docs/
 │   ├── BASE-SCHEMA.md      # 11 张飞书表的字段清单（逐字对齐）
 │   ├── TABLES.md           # 建表顺序 + 必填字段 + 示例行
 │   ├── ARCHITECTURE.md     # Host / Client / 数据层 + 写回白名单 + 隔离
+│   ├── AGENTS.md           # 在 WorkBuddy / 豆包 / 千问办公 / Codex 等 Agent 里怎么跑
 │   ├── SCREENSHOTS.md      # 6 张截图与「看什么」
 │   ├── OPEN-SOURCE.md      # 公开范围 / 许可 / 商用 / 路线图
 │   └── images/             # 6 张假数据截图
@@ -424,7 +462,7 @@ photo-studio-hub/
 ## 十、FAQ（3 条）
 
 **Q1：不装 DSH 能不能用？**
-不能跑面板。但建表、填客资表、日常维护可以完全不用 DSH（见 §五）；中台插件本身必须跑在 DSH 里。
+能看页面。走独立网页模式：`python3 collect.py` → `npm run standalone` → 打开 `http://127.0.0.1:8787/console.html`，任何能执行命令 + 开浏览器的 Agent 都行（见 §四 方式 B）。但写回飞书 / 待办四态 / 语音输入需要 DSH 原生插件模式（方式 A）；建表、填客资表、日常维护不需要 DSH（见 §五）。
 
 **Q2：客资数据从哪来？会不会自动读取我的微信？**
 不会。客资页只读你在飞书「客资」表里**人工填写**的内容；本仓库不接入任何自动化取数，也不读取本机聊天记录或通讯录。
@@ -443,6 +481,7 @@ photo-studio-hub/
 | [docs/BASE-SCHEMA.md](docs/BASE-SCHEMA.md) | 11 张表逐字段清单（类型 / 必填性 / 面板用途 / 选项） |
 | [docs/TABLES.md](docs/TABLES.md) | 建表顺序、必填字段、公式与关联、客资表示例行 |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Host / Client / 数据层、数据流、写回白名单、快照缓存、隔离与替换 |
+| [docs/AGENTS.md](docs/AGENTS.md) | 在 WorkBuddy / 豆包 / 千问办公 / Codex / Claude Code / Cursor / 任意 Agent 里怎么用 |
 | [tables/README.md](tables/README.md) | `tables/` 的用法：CSV 表头复制、建表顺序、客资人工填写 |
 | [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md) | 6 张截图与每张「看什么」 |
 | [docs/OPEN-SOURCE.md](docs/OPEN-SOURCE.md) | 公开范围、许可、商用授权、已知限制与路线图 |
